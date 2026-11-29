@@ -159,6 +159,9 @@ details.word > summary::-webkit-details-marker{display:none}
 .wcard .miss{color:var(--red)}
 textarea.note{font:inherit;display:block;width:100%;max-width:28rem;min-height:3.4rem;margin:.4rem 0;padding:.5rem .6rem;
   border:1px solid var(--line);border-radius:6px;background:var(--sheet);color:var(--text)}
+.addword{margin-top:2rem;padding-top:1.1rem;border-top:1px solid var(--line)}
+.addword h3{font-size:1.05rem;font-weight:600;margin:0 0 .25rem}
+.addword .row input{flex:1 1 11rem;max-width:none;font-size:1.05rem}
 a.btn{display:inline-block;text-decoration:none;color:inherit}
 a.btn.primary{color:var(--sheet)}
 .resume{display:block;margin-top:1.1rem;padding:.8rem 1.1rem .9rem;border-radius:14px;background:var(--ink);color:var(--sheet);
@@ -751,7 +754,34 @@ async function showVocab(parts) {
   return parts[1] === "saralash" ? vocabRun("sift", parts[0]) : vocabSet(parts[0]);
 }
 
-async function vocabHome() {
+// O'z so'zingizni qo'shish: «Mening so'zlarim» to'plamiga tushadi va darhol o'rganishga kiradi
+const ADDED = {
+  added: r => `Qo'shildi: ${r.ru} — ${r.uz}. «O'rganish»da va botning savollarida chiqadi.`,
+  updated: r => `Tarjimasi yangilandi: ${r.ru} — ${r.uz}.`,
+  activated: r => `Bu so'z lug'atda bor («${r.set}» to'plami): ${r.ru} — ${r.uz}. O'rganishga qo'shildi.`,
+  exists: r => `Bu so'z lug'atda bor («${r.set}» to'plami): ${r.ru} — ${r.uz}. Siz uni allaqachon o'rganyapsiz yoki bilasiz.`,
+};
+function addWordForm(flash, onDone) {
+  const ru = el("input", { class: "answer", lang: "ru", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Ruscha so'z", placeholder: "ruscha so'z" });
+  const uz = el("input", { class: "answer", autocomplete: "off", autocapitalize: "off", "aria-label": "Tarjimasi", placeholder: "tarjimasi" });
+  const msg = el("p", { class: "muted small", role: "status", style: "max-width:56ch" }, flash || "");
+  const btn = el("button", { class: "btn primary", type: "button" }, "Qo'shish");
+  const submit = async () => {
+    if (!ru.value.trim() || !uz.value.trim()) { msg.textContent = "Ruscha so'zni ham, tarjimasini ham yozing."; return; }
+    btn.disabled = true;
+    try {
+      const r = await api("/api/vocab/my", { ru: ru.value, uz: uz.value });
+      onDone(ADDED[r.status](r)); // sahifa yangilanadi, xabar yangi shakl ostida ko'rinadi
+    } catch (err) { btn.disabled = false; if (err.message !== "auth") msg.textContent = err.message; }
+  };
+  btn.addEventListener("click", submit);
+  [ru, uz].forEach(i => i.addEventListener("keydown", ev => { if (ev.key === "Enter") submit(); }));
+  return el("div", { class: "addword" }, el("h3", {}, "O'z so'zingizni qo'shish"),
+    el("p", { class: "muted small", style: "margin:.1rem 0 .6rem;max-width:56ch" }, "Botga «слово - tarjima» deb yozib yuborsangiz ham qo'shiladi."),
+    el("div", { class: "row" }, ru, uz), el("div", { class: "row", style: "margin-top:.6rem" }, btn), msg);
+}
+
+async function vocabHome(flash) {
   const o = S.vo = await api("/api/vocab");
   S.up = { to: "", label: "Mavzular" }; renderHeader();
   const canNew = o.queued > 0 && o.new_today < o.new_limit;
@@ -769,11 +799,13 @@ async function vocabHome() {
     el("p", { class: "legend muted small", style: "margin-top:1.1rem" },
       ST.map(([k, label]) => el("span", {}, el("span", { class: "key t-" + k }), label))),
     el("div", { class: "topics" }, o.sets.map(x => el("a", { class: "topic", href: `#${VOCAB}/${encodeURIComponent(x.slug)}` },
+      x.mine ? el("div", { class: "meta" }, el("span", { class: "badge" }, "O'zim qo'shganlar")) : null,
       x.to_sift ? el("div", { class: "meta" }, el("span", {}, `Saralanmagan: ${x.to_sift} ta so'z`)) : null,
       el("h3", {}, x.title),
       el("div", { class: "prog" }, segments(x.counts, x.n), el("span", { class: "pct" }, saidPct(x.counts, x.n))),
-      el("div", { class: "foot" }, `${x.n} so'z · ${countsLine(x.counts) || "hali saralanmagan"}`)))));
-  window.scrollTo(0, 0);
+      el("div", { class: "foot" }, `${x.n} so'z · ${countsLine(x.counts) || "hali saralanmagan"}`)))),
+    addWordForm(flash, msg => vocabHome(msg).catch(onFail)));
+  if (!flash) window.scrollTo(0, 0);
 }
 const noStress = text => text.replace(/\u0301/g, ""); // urg'u belgisini ovozli o'qishdan oldin olib tashlaydi
 function when(iso) { // «bugun 19:40», «ertaga 08:05», «03.12, 14:00»
@@ -803,15 +835,16 @@ function wordCard(c, mode) {
     } }, "Izohni saqlash"), saved) : null);
 }
 
-async function vocabSet(slug) {
+async function vocabSet(slug, flash) {
   const s = await api("/api/vocab/sets/" + encodeURIComponent(slug));
   S.up = { to: VOCAB, label: "Lug'at" }; renderHeader();
   const counts = { full: 0, say: 0, know: 0, none: 0, new: 0 };
   s.words.forEach(w => counts[w.status]++);
   $sheet.replaceChildren();
   add($sheet, el("h2", { class: "title" }, s.title),
-    s.to_sift ? el("a", { class: "btn primary", href: `#${VOCAB}/${encodeURIComponent(slug)}/saralash` }, `Saralash (${s.to_sift} ta so'z)`)
-              : el("p", { class: "muted" }, "Bu to'plam saralab bo'lingan."),
+    s.mine ? el("p", { class: "muted", style: "max-width:56ch" }, "O'zingiz qo'shgan so'zlar. Ular saralanmaydi: qo'shilishi bilan o'rganishga kiradi.")
+      : s.to_sift ? el("a", { class: "btn primary", href: `#${VOCAB}/${encodeURIComponent(slug)}/saralash` }, `Saralash (${s.to_sift} ta so'z)`)
+      : el("p", { class: "muted" }, "Bu to'plam saralab bo'lingan."),
     el("p", { class: "muted small", style: "max-width:56ch" }, s.to_sift
       ? "Saralashda har bir so'zning o'zbekchasi chiqadi, ruschasini yozasiz. Bilmasangiz, «Bilmayman»ni bosing: taxmin qilish natijani buzadi."
       : countsLine(counts)),
@@ -819,8 +852,14 @@ async function vocabSet(slug) {
       el("summary", {}, el("span", { class: "w-ru", lang: "ru" }, w.ru), el("span", { class: "w-uz" }, w.uz),
         el("span", { class: "st st-" + w.status }, ST_LABEL[w.status])),
       w.missing.length ? el("p", { class: "small", style: "margin:.1rem 0 0" }, "Yetishmaydi: " + w.missing.join(", ")) : null,
-      wordCard(w, "full")))));
-  window.scrollTo(0, 0);
+      wordCard(w, "full"),
+      s.mine ? el("p", { style: "margin:0 0 1rem" }, linkBtn("So'zni o'chirish", async () => {
+        if (!confirm(`«${noStress(w.ru)}» so'zi natijalari bilan birga o'chirilsinmi?`)) return;
+        await api(`/api/vocab/words/${w.id}`, {}, "DELETE");
+        vocabSet(slug, "So'z o'chirildi.").catch(onFail);
+      })) : null))),
+    s.mine ? addWordForm(flash, msg => vocabSet(slug, msg).catch(onFail)) : null);
+  if (!flash) window.scrollTo(0, 0);
 }
 
 async function vocabRun(mode, set) {

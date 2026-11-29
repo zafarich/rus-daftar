@@ -26,6 +26,7 @@ _conn: sqlite3.Connection | None = None
 
 # topics.active — yangi foydalanuvchilarga beriladigan standart mavzu.
 # topics.started_on — eski (bitta foydalanuvchili) sxemadan qolgan, ishlatilmaydi.
+# Diqqat: SCHEMA «;» bo'yicha bo'laklarga ajratiladi, shuning uchun SQL izohlarida «;» ishlatilmaydi.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS topics(
   id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
@@ -62,8 +63,10 @@ CREATE TABLE IF NOT EXISTS answers_log(
   correct INTEGER, at TEXT);
 CREATE INDEX IF NOT EXISTS answers_user_at ON answers_log(user_id, at);
 -- Lug'at (app/vocab.py): to'plamlar, so'zlar, har bir qirra bo'yicha natija, foydalanuvchi izohlari
+-- vsets.owner_id: NULL bo'lsa hammaga umumiy to'plam, Telegram ID bo'lsa shu foydalanuvchining «Mening so'zlarim»i
 CREATE TABLE IF NOT EXISTS vsets(
-  id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, sort INTEGER DEFAULT 0);
+  id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, sort INTEGER DEFAULT 0,
+  owner_id INTEGER);
 CREATE TABLE IF NOT EXISTS vwords(
   id INTEGER PRIMARY KEY, set_id INTEGER NOT NULL REFERENCES vsets(id) ON DELETE CASCADE,
   key TEXT NOT NULL, ru TEXT NOT NULL, uz TEXT NOT NULL, data_json TEXT DEFAULT '{}',
@@ -156,6 +159,13 @@ def _migrate_single_user(c: sqlite3.Connection):
         log.warning("Baza ko'p foydalanuvchiliga o'tkazildi; OWNER_ID yo'qligi uchun %s ta eski natija o'chdi", n)
 
 
+def _add_missing_columns(c):
+    """Keyin qo'shilgan ustunlar: CREATE TABLE IF NOT EXISTS mavjud jadvalni o'zgartirmaydi."""
+    for table, col, decl in (("vsets", "owner_id", "INTEGER"),):
+        if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
 def conn() -> sqlite3.Connection:
     global _conn
     with _lock:
@@ -168,6 +178,7 @@ def conn() -> sqlite3.Connection:
             c.execute("PRAGMA foreign_keys=ON")
             for s in _statements():
                 c.execute(s)
+            _add_missing_columns(c)
             c.commit()
             _conn = c
         return _conn

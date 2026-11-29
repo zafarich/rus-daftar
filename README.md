@@ -132,6 +132,8 @@ So'z bitta narsa emas, bir nechta **qirra**dan iborat, va har biri alohida teksh
 
 **O'rganish.** Saralashda to'g'ri javob berilgan qirra 16 kundan keyin yana bir marta so'raladi (bitta to'g'ri javob tasodif bo'lishi mumkin). Bilmaganlari navbatga tushadi: kuniga `VOCAB_NEW_PER_DAY` (10) ta yangi so'z va `VOCAB_FORMS_PER_DAY` (15) ta yangi shakl boshlanadi, «taniyman» so'zlar birinchi keladi. Qolgani mavzulardagi kabi: xato — 10 daqiqadan keyin, to'g'ri — 1, 2, 4, 8, 16, 32 kundan keyin.
 
+**O'z so'zingiz.** Har kim lug'atga o'z so'zini qo'sha oladi. Botga `кошелёк - hamyon` deb yozing (tartibi farq qilmaydi, ajratkich: ` - `, `—` yoki `=`), yoki faqat ruscha so'zni yuboring: bot tarjimasini so'raydi. Daftarda «Lug'at» sahifasining pastida ham shunday shakl bor. So'z «Mening so'zlarim» to'plamiga tushadi, saralanmaydi va darhol o'rganishga kiradi. U faqat o'sha foydalanuvchiga ko'rinadi. So'z umumiy lug'atda bor bo'lsa, nusxasi yaratilmaydi: o'sha so'z o'rganishga kiritiladi.
+
 ### So'z to'plami fayli
 
 `vocab/NN_nom.json`, mavzular kabi yuklanadi: `.venv/bin/python manage.py check vocab/07_….json`, keyin `import`. Qayta import qilinganda o'zgarmagan so'zlarning natijasi saqlanadi.
@@ -178,6 +180,7 @@ Qoidaga bo'ysunadigan shakllar yozilmaydi: ular grammatika mavzularida bor.
 | `/restart` | Faol mavzuning 7 kunini qaytadan boshlash |
 | `/stats` | Bugungi va haftalik natija |
 | `/daftar` | Daftarni Telegram ichida yoki brauzerda ochish |
+| `/soz слово - tarjima` | Lug'atga o'z so'zingizni qo'shish (buyruqsiz yozsa ham bo'ladi) |
 | `/off`, `/on` | Avtomatik savol va eslatmalarni o'chirish / yoqish |
 | `/myid` | Telegram ID |
 

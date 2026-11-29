@@ -50,8 +50,12 @@ def main(argv):
             for t in db.list_topics():
                 print(f"{'*' if t['active'] else ' '} {t['slug']:<24} {t['n_items']:>4} savol  {t['title']}")
             for s in db.q("SELECT s.slug, s.title, COUNT(w.id) n FROM vsets s LEFT JOIN vwords w "
-                          "ON w.set_id=s.id GROUP BY s.id ORDER BY s.sort, s.id"):
+                          "ON w.set_id=s.id WHERE s.owner_id IS NULL GROUP BY s.id ORDER BY s.sort, s.id"):
                 print(f"  lug'at/{s['slug']:<17} {s['n']:>4} so'z   {s['title']}")
+            mine = db.q1("SELECT COUNT(DISTINCT s.owner_id) u, COUNT(w.id) n FROM vsets s JOIN vwords w "
+                         "ON w.set_id=s.id WHERE s.owner_id IS NOT NULL")
+            if mine["n"]:
+                print(f"  foydalanuvchilar o'zi qo'shgan: {mine['n']} ta so'z ({mine['u']} kishi)")
         elif cmd == "activate":
             t = db.set_default_topic(args[0])
             print(f"✔ Yangi foydalanuvchilar uchun standart mavzu: {t['title']}")

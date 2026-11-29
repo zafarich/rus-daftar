@@ -1,7 +1,7 @@
 """Telegram bot: har bir foydalanuvchiga savol beradi, javobni tekshiradi, 7 kunlik rejani so'rab turadi."""
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape as _escape
 
 from aiogram import BaseMiddleware, Bot, F, Router
@@ -54,6 +54,7 @@ KIND_LABEL = {
 COMMANDS = [
     BotCommand(command="quiz", description="Savollarni boshlash (/quiz 10)"),
     BotCommand(command="daftar", description="Daftarni ochish"),
+    BotCommand(command="soz", description="Lug'atga so'z qo'shish: /soz слово - tarjima"),
     BotCommand(command="plan", description="7 kunlik reja va bugungi vazifa"),
     BotCommand(command="hint", description="Joriy savolga yordam"),
     BotCommand(command="skip", description="Savolni o'tkazish"),
@@ -100,6 +101,53 @@ async def send(bot: Bot, uid: int, text: str, **kw):
 
 def quiz_key(uid: int) -> str:
     return f"quiz:{uid}"
+
+
+# ---------- lug'atga so'z qo'shish ----------
+ADD_HELP = ("Lug'atingizga so'z qo'shish uchun ruscha so'z, chiziqcha va tarjimasini yuboring:\n"
+            "<code>кошелёк - hamyon</code>\n"
+            "Faqat ruscha so'zni yuborsangiz, tarjimasini o'zim so'rayman.")
+ADD_WAIT = timedelta(minutes=15)   # «tarjimasini yozing» so'rovi shuncha vaqt kutadi
+
+
+def add_key(uid: int) -> str:
+    return f"addword:{uid}"
+
+
+def pending_word(uid: int):
+    """Tarjimasi kutilayotgan ruscha so'z (bo'lsa)."""
+    st = db.kv_get(add_key(uid))
+    if st and db.now() - datetime.fromisoformat(st["at"]) < ADD_WAIT:
+        return st["ru"]
+    if st:
+        db.kv_del(add_key(uid))
+    return None
+
+
+def added_text(r) -> str:
+    pair = f"<b>{esc(r['ru'])}</b> — {esc(r['uz'])}"
+    if r["status"] == "added":
+        return f"✅ Lug'atingizga qo'shildi: {pair}\nKeyingi savollarda so'rayman. Daftarda: Lug'at → «{esc(r['set'])}»."
+    if r["status"] == "updated":
+        return f"✏️ Tarjimasi yangilandi: {pair}"
+    if r["status"] == "activated":
+        return f"📖 Bu so'z lug'atda bor («{esc(r['set'])}» to'plami): {pair}\nO'rganishga qo'shdim, keyingi savollarda so'rayman."
+    return f"📖 Bu so'z lug'atda bor («{esc(r['set'])}» to'plami): {pair}\nSiz uni allaqachon o'rganyapsiz yoki bilasiz."
+
+
+async def add_word(m: Message, uid: int, ru: str, uz: str):
+    db.kv_del(add_key(uid))
+    try:
+        await m.answer(added_text(vocab.add_my_word(uid, ru, uz)))
+    except db.TopicError as e:
+        await m.answer(f"{esc(str(e))}\n\n{ADD_HELP}")
+
+
+async def ask_translation(m: Message, uid: int, ru: str):
+    db.kv_set(add_key(uid), {"ru": ru, "at": db.iso(db.now())})
+    await m.answer(f"«<b>{esc(ru)}</b>» — tarjimasini yozing.",
+                   reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                       InlineKeyboardButton(text="Bekor qilish", callback_data="aw:x")]]))
 
 
 # ---------- savol-javob sessiyasi ----------
@@ -166,6 +214,7 @@ def vfb_text(res, answer):
 async def start_quiz(bot: Bot, uid: int, n: int | None = None):
     n = max(1, min(int(n or config.QUIZ_SIZE), 30))
     st = {"left": n, "total": n, "ok": 0, "item": None, "asked": [], "started": db.iso(db.now())}
+    db.kv_del(add_key(uid))   # savollar boshlangach, yozilgan matn javob hisoblanadi
     db.kv_set(quiz_key(uid), st)
     await ask_next(bot, uid, st)
 
@@ -246,8 +295,28 @@ async def cmd_start(m: Message, uid: int):
         f"Ertalab {config.PLAN_MORNING} da 7 kunlik rejaning bugungi vazifasini eslataman.\n\n"
         f"Faol mavzu: <b>{esc(t['title']) if t else 'yo‘q'}</b>\n\n"
         "/quiz — hozir boshlash\n/plan — 7 kunlik reja\n/topics — mavzular\n/stats — natijalar\n"
+        "/soz — lug'atga o'z so'zingizni qo'shish\n"
         "/off — avtomatik xabarlarni o'chirish",
         reply_markup=web_kb(uid))
+
+
+@router.message(Command("soz"))
+async def cmd_soz(m: Message, command: CommandObject, uid: int):
+    text = (command.args or "").strip()
+    pair = vocab.parse_pair(text)
+    if pair:
+        await add_word(m, uid, *pair)
+    elif vocab.is_ru_phrase(text):
+        await ask_translation(m, uid, text)
+    else:
+        await m.answer(ADD_HELP)
+
+
+@router.callback_query(F.data == "aw:x")
+async def cb_add_cancel(cb: CallbackQuery, uid: int):
+    db.kv_del(add_key(uid))
+    await cb.answer("Bekor qilindi")
+    await cb.message.edit_reply_markup(reply_markup=None)
 
 
 @router.message(Command("daftar"))
@@ -292,7 +361,7 @@ async def cmd_on(m: Message, uid: int):
 async def cmd_hint(m: Message, uid: int):
     st = db.kv_get(quiz_key(uid))
     if st and st.get("vq"):
-        w = vocab.get_word(st["vq"]["w"])
+        w = vocab.word_for(uid, st["vq"]["w"])
         a = vocab.plain(vocab.question(w, st["vq"]["f"])["answers"][0]) if w else ""
         await m.answer(f"💡 Javob {len(a)} belgidan iborat, «{esc(a[:1])}…» bilan boshlanadi." if a else "Hozir savol yo'q.")
         return
@@ -414,8 +483,22 @@ async def cb_plan_old(cb: CallbackQuery):
 
 @router.message(F.text & ~F.text.startswith("/"))
 async def on_text(m: Message, bot: Bot, uid: int):
-    if not await handle_answer(bot, uid, m.text):
-        await m.answer(f"Hozir savol yo'q. Boshlash: /quiz\nKeyingi avtomatik savollar: {next_quiz_time() or '—'}")
+    text = m.text.strip()
+    pair = vocab.parse_pair(text)   # «слово - tarjima»: savol paytida ham lug'atga qo'shiladi
+    if pair:
+        await add_word(m, uid, *pair)
+        return
+    ru = pending_word(uid)
+    if ru:                          # oldingi xabarda ruscha so'z yuborilgan, bu uning tarjimasi
+        await add_word(m, uid, ru, text)
+        return
+    if await handle_answer(bot, uid, text):
+        return
+    if vocab.is_ru_phrase(text):    # savol yo'q paytda yuborilgan ruscha so'z
+        await ask_translation(m, uid, text)
+        return
+    await m.answer(f"Hozir savol yo'q. Boshlash: /quiz\nKeyingi avtomatik savollar: {next_quiz_time() or '—'}"
+                   f"\n\n{ADD_HELP}")
 
 
 # ---------- rejalashtiruvchi ----------

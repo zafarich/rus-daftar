@@ -164,8 +164,13 @@ class NoteIn(BaseModel):
     note: str = ""
 
 
-def _vset(slug: str):
-    s = vocab.set_by_slug(slug)
+class MyWordIn(BaseModel):
+    ru: str
+    uz: str
+
+
+def _vset(slug: str, uid: int):
+    s = vocab.set_for(uid, slug)
     if not s:
         raise HTTPException(404, "To'plam topilmadi")
     return s
@@ -178,14 +183,14 @@ def vocab_home(req: Request):
 
 @app.get("/api/vocab/sets/{slug}")
 def vocab_set(slug: str, req: Request):
-    return vocab.set_detail(req.state.uid, _vset(slug))
+    return vocab.set_detail(req.state.uid, _vset(slug, req.state.uid))
 
 
 @app.post("/api/vocab/next")
 def vocab_next(body: VocabNextIn, req: Request):
     """Navbatdagi qadam: {question}, {intro} (yangi so'z kartochkasi) yoki {done}."""
     uid = req.state.uid
-    step = vocab.sift_next(uid, _vset(body.set or "")) if body.mode == "sift" else vocab.learn_next(uid)
+    step = vocab.sift_next(uid, _vset(body.set or "", uid)) if body.mode == "sift" else vocab.learn_next(uid)
     return step or {"done": True, "overview": vocab.overview(uid)}
 
 
@@ -199,9 +204,25 @@ def vocab_answer(body: VocabAnswerIn, req: Request):
 
 @app.put("/api/vocab/words/{word_id}/note")
 def vocab_note(word_id: int, body: NoteIn, req: Request):
-    if not vocab.get_word(word_id):
+    if not vocab.word_for(req.state.uid, word_id):
         raise HTTPException(404, "So'z topilmadi")
     vocab.set_note(req.state.uid, word_id, body.note)
+    return {"ok": True}
+
+
+@app.post("/api/vocab/my")
+def vocab_add(body: MyWordIn, req: Request):
+    """Foydalanuvchining o'z so'zi: «Mening so'zlarim»ga qo'shiladi va darhol o'rganishga kiradi."""
+    try:
+        return vocab.add_my_word(req.state.uid, body.ru, body.uz)
+    except db.TopicError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/vocab/words/{word_id}")
+def vocab_delete(word_id: int, req: Request):
+    if not vocab.delete_my_word(req.state.uid, word_id):
+        raise HTTPException(404, "Faqat o'zingiz qo'shgan so'zni o'chirish mumkin")
     return {"ok": True}
 
 

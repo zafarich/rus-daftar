@@ -29,6 +29,11 @@ PRONOUNS = {"я", "ты", "он", "она"}
 FACET_UZ = {"g": "jinsi", "conj": "tuslanishi", "pair": "tugallangan jufti", "past": "o'tgan zamoni",
             "gov": "boshqaruvi", "pl": "ko'pligi", "gpl": "«много»dan keyingi shakli",
             "gen": "o'zak o'zgarishi", "comp": "qiyosiy shakli"}
+MY_TITLE = "Mening so'zlarim"
+MY_LIMIT = 3000                  # bitta foydalanuvchi qo'sha oladigan so'zlar soni
+CYR, LAT = re.compile(r"[А-Яа-яЁё]"), re.compile(r"[A-Za-z]")
+PAIR_SEP = re.compile(r"\s+[-–]\s+|\s*[—=]\s*")   # «слово - tarjima», «слово — tarjima», «слово = tarjima»
+RU_PHRASE = re.compile(r"[А-Яа-яЁё][А-Яа-яЁё'\u0301 -]{0,48}")
 STATUS_UZ = {"new": "saralanmagan", "none": "bilmayman", "know": "taniyman", "say": "ayta olaman", "full": "to'liq"}
 
 
@@ -99,6 +104,9 @@ def check_set(data: dict) -> list[dict]:
 
 def import_set(data: dict) -> dict:
     words = check_set(data)
+    old = set_by_slug(data["slug"])
+    if old and old["owner_id"] is not None:
+        raise db.TopicError("Bu slug foydalanuvchining shaxsiy to'plamiga tegishli")
     with db._lock:
         c = db.conn()
         try:
@@ -138,6 +146,18 @@ def get_word(word_id: int):
 
 def set_by_slug(slug: str):
     return db.q1("SELECT * FROM vsets WHERE slug=?", (slug,))
+
+
+def set_for(uid: int, slug: str):
+    """To'plam, agar u umumiy yoki shu foydalanuvchiniki bo'lsa."""
+    s = set_by_slug(slug)
+    return s if s and s["owner_id"] in (None, uid) else None
+
+
+def word_for(uid: int, word_id: int):
+    """So'z, agar u umumiy to'plamda yoki shu foydalanuvchining shaxsiy to'plamida bo'lsa."""
+    return _word(db.q1("SELECT w.* FROM vwords w JOIN vsets s ON s.id=w.set_id "
+                       "WHERE w.id=? AND (s.owner_id IS NULL OR s.owner_id=?)", (word_id, uid)))
 
 
 def set_words(set_id: int) -> list[dict]:
@@ -186,6 +206,11 @@ def _options(w) -> list[str]:
     same = [x for x in pool if x["data"].get("p") == w["data"].get("p")]
     pick = random.sample(same, 3) if len(same) >= 3 else random.sample(pool, min(3, len(pool)))
     opts = [w["uz"], *(x["uz"] for x in pick)]
+    if len(opts) < 4:   # kichik (shaxsiy) to'plam: yetishmagan variantlar umumiy lug'atdan olinadi
+        for r in db.q("SELECT w.uz FROM vwords w JOIN vsets s ON s.id=w.set_id "
+                      "WHERE s.owner_id IS NULL ORDER BY RANDOM() LIMIT 12"):
+            if r["uz"] not in opts and len(opts) < 4:
+                opts.append(r["uz"])
     random.shuffle(opts)
     return opts
 
@@ -369,11 +394,7 @@ def learn_next(uid: int, activate: bool = True) -> dict | None:
                   f"ORDER BY (COALESCE(k.box,-1)>=?) DESC, {order} LIMIT 1", (uid, QUEUED, KNOWN))
         if r:                        # «taniyman» so'zlar birinchi keladi
             w = get_word(r["word_id"])
-            now = db.iso(t)
-            _put(uid, w["id"], "say", 0, now, day)
-            know = db.q1("SELECT box FROM vprog WHERE user_id=? AND word_id=? AND facet='know'", (uid, w["id"]))
-            if not know or know["box"] < KNOWN:
-                _put(uid, w["id"], "know", 0, now, day)
+            _start(uid, w, t)
             return {"intro": card(uid, w)}
     if _count_started(uid, day, base=False) < config.VOCAB_FORMS:
         r = db.q1("SELECT p.word_id, p.facet FROM vprog p JOIN vprog s ON s.user_id=p.user_id "
@@ -391,8 +412,17 @@ def learn_next(uid: int, activate: bool = True) -> dict | None:
     return None
 
 
+def _start(uid: int, w, t):
+    """So'zni o'rganishga kiritadi: avval «tanish» (agar hali tanimasa), keyin «yozish» so'raladi."""
+    now, day = db.iso(t), db.today().isoformat()
+    _put(uid, w["id"], "say", 0, now, day)
+    know = db.q1("SELECT box FROM vprog WHERE user_id=? AND word_id=? AND facet='know'", (uid, w["id"]))
+    if not know or know["box"] < KNOWN:
+        _put(uid, w["id"], "know", 0, now, day)
+
+
 def answer(uid: int, word_id: int, facet: str, text: str) -> dict:
-    w = get_word(word_id)
+    w = word_for(uid, word_id)
     if not w or facet not in facets_of(w):
         raise db.TopicError("Savol topilmadi")
     q = question(w, facet)
@@ -431,7 +461,7 @@ def overview(uid: int) -> dict:
     prog = _prog(uid)
     sets = []
     total = dict.fromkeys(STATUS_UZ, 0)
-    for s in db.q("SELECT * FROM vsets ORDER BY sort, id"):
+    for s in db.q("SELECT * FROM vsets WHERE owner_id IS NULL OR owner_id=? ORDER BY sort, id", (uid,)):
         counts, to_sift = dict.fromkeys(STATUS_UZ, 0), 0
         words = set_words(s["id"])
         for w in words:
@@ -440,7 +470,8 @@ def overview(uid: int) -> dict:
             to_sift += _sift_facet(w, p) is not None
         for k, v in counts.items():
             total[k] += v
-        sets.append({"slug": s["slug"], "title": s["title"], "n": len(words), "counts": counts, "to_sift": to_sift})
+        sets.append({"slug": s["slug"], "title": s["title"], "n": len(words), "counts": counts,
+                     "to_sift": to_sift, "mine": s["owner_id"] is not None})
     now = db.iso(db.now())
     nxt = db.q1("SELECT MIN(due_at) d FROM vprog WHERE user_id=? AND box>=0 AND due_at>?", (uid, now))
     day = db.today().isoformat()
@@ -453,5 +484,84 @@ def set_detail(uid: int, vset) -> dict:
     prog = _prog(uid, vset["id"])
     words = set_words(vset["id"])
     cards = [card(uid, w, prog.get(w["id"], {})) for w in words]
-    return {"slug": vset["slug"], "title": vset["title"], "words": cards,
+    return {"slug": vset["slug"], "title": vset["title"], "words": cards, "mine": vset["owner_id"] is not None,
             "to_sift": sum(_sift_facet(w, prog.get(w["id"], {})) is not None for w in words)}
+
+
+# ---------- foydalanuvchining o'z so'zlari ----------
+def parse_pair(text: str):
+    """«кошелёк - hamyon» yoki «hamyon — кошелёк» -> (ruscha, o'zbekcha). Boshqa matn uchun None."""
+    text = (text or "").strip()
+    if not text or "\n" in text or len(text) > 170:
+        return None
+    parts = PAIR_SEP.split(text, maxsplit=1)
+    if len(parts) != 2:
+        return None
+    a, b = (p.strip(" .!?") for p in parts)
+    if not a or not b:
+        return None
+    ru_a, ru_b = bool(CYR.search(a)) and not LAT.search(a), bool(CYR.search(b)) and not LAT.search(b)
+    uz_a, uz_b = bool(LAT.search(a)) and not CYR.search(a), bool(LAT.search(b)) and not CYR.search(b)
+    if ru_a and uz_b:
+        return a, b
+    if ru_b and uz_a:
+        return b, a
+    return None
+
+
+def is_ru_phrase(text: str) -> bool:
+    """Faqat kirill harflaridan iborat qisqa so'z yoki ibora (tarjimasi keyin so'raladi)."""
+    t = (text or "").strip()
+    return bool(RU_PHRASE.fullmatch(t)) and len(t.split()) <= 4
+
+
+def my_set(uid: int, create: bool = False):
+    s = db.q1("SELECT * FROM vsets WHERE owner_id=?", (uid,))
+    if not s and create:
+        db.x("INSERT INTO vsets(slug,title,sort,owner_id) VALUES(?,?,0,?)", (f"my-{uid}", MY_TITLE, uid))
+        s = db.q1("SELECT * FROM vsets WHERE owner_id=?", (uid,))
+    return s
+
+
+def add_my_word(uid: int, ru: str, uz: str) -> dict:
+    """Foydalanuvchi yuborgan so'zni lug'atiga qo'shadi va darhol o'rganishga kiritadi.
+
+    status: added — yangi so'z; updated — o'z so'zining tarjimasi yangilandi;
+            activated — so'z umumiy lug'atda bor edi, o'rganishga kiritildi;
+            exists — umumiy lug'atda bor va allaqachon o'rganilmoqda yoki bilinadi."""
+    ru = re.sub(r"\s+", " ", (ru or "").strip())
+    uz = re.sub(r"\s+", " ", (uz or "").strip())
+    if not ru or len(ru) > 60 or not CYR.search(ru) or LAT.search(ru):
+        raise db.TopicError("Ruscha so'zni kirill harflarida yozing (60 belgigacha).")
+    if not uz or len(uz) > 100:
+        raise db.TopicError("Tarjimasini yozing (100 belgigacha).")
+    ru = stress(ru)
+    key, t = _key(ru), db.now()
+    g = db.q1("SELECT w.*, s.title AS set_title FROM vwords w JOIN vsets s ON s.id=w.set_id "
+              "WHERE w.key=? AND s.owner_id IS NULL ORDER BY s.sort, s.id LIMIT 1", (key,))
+    if g:
+        title = g.pop("set_title")
+        w = _word(g)
+        say = db.q1("SELECT box FROM vprog WHERE user_id=? AND word_id=? AND facet='say'", (uid, w["id"]))
+        fresh = say is None or say["box"] == QUEUED
+        if fresh:
+            _start(uid, w, t)
+        return {"status": "activated" if fresh else "exists", "ru": w["ru"], "uz": w["uz"], "set": title}
+    s = my_set(uid, create=True)
+    old = db.q1("SELECT id FROM vwords WHERE set_id=? AND key=?", (s["id"], key))
+    if old:
+        db.x("UPDATE vwords SET ru=?, uz=? WHERE id=?", (ru, uz, old["id"]))
+        return {"status": "updated", "ru": ru, "uz": uz, "set": s["title"]}
+    n = db.q1("SELECT COUNT(*) n, COALESCE(MAX(pos), -1) m FROM vwords WHERE set_id=?", (s["id"],))
+    if n["n"] >= MY_LIMIT:
+        raise db.TopicError(f"Shaxsiy lug'at to'ldi ({MY_LIMIT} ta so'z).")
+    cur = db.x("INSERT INTO vwords(set_id,key,ru,uz,data_json,pos) VALUES(?,?,?,?,'{}',?)",
+               (s["id"], key, ru, uz, n["m"] + 1))
+    _start(uid, get_word(cur.lastrowid), t)
+    return {"status": "added", "ru": ru, "uz": uz, "set": s["title"]}
+
+
+def delete_my_word(uid: int, word_id: int) -> bool:
+    """Faqat o'zi qo'shgan so'zni o'chiradi (natijalari va izohi bilan birga)."""
+    s = my_set(uid)
+    return bool(s) and db.x("DELETE FROM vwords WHERE id=? AND set_id=?", (word_id, s["id"])).rowcount > 0
