@@ -137,7 +137,14 @@ input.answer{font:inherit;font-size:1.25rem;width:100%;max-width:28rem;padding:.
 .days li.today{border-left:3px solid var(--ink);padding-left:.8rem;margin-left:-.95rem}
 .days h4{margin:0 0 .25rem;font-size:1rem;font-weight:600}
 .days ul{margin:.25rem 0 .5rem;padding-left:1.2rem;max-width:60ch}
-.status-done{color:var(--green)} .status-missed{color:var(--red)}
+.between{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.linkbtn{background:none;border:0;padding:.25rem 0;color:var(--ink-soft);font-size:.875rem;white-space:nowrap}
+.linkbtn:hover{color:var(--ink)}
+.resume{display:block;margin-top:1.1rem;padding:.8rem 1.1rem .9rem;border-radius:14px;background:var(--ink);color:var(--sheet);
+  text-decoration:none;box-shadow:var(--shadow)}
+.resume:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.resume .small{display:block;opacity:.85}
+.resume strong{display:block;font-weight:600;line-height:1.3;margin-top:.1rem}
 .empty{padding:2rem 0;max-width:40ch}
 @media (max-width:560px){ header{padding:.6rem 1rem .25rem} .sheet{padding:.5rem 1rem 2rem} .prompt{font-size:1.35rem} }
 @media (prefers-reduced-motion:reduce){ .bar.run > i{animation-duration:.01s} }
@@ -166,7 +173,9 @@ if (INIT) {
     if (TG.isVersionAtLeast("6.1")) TG.BackButton.onClick(() => go(""));
   } catch {}
 }
-const S = { view: "home", topics: [], topicsStale: false, topic: null, tab: "rule", ex: null, cards: null, drill: null };
+const S = { view: "home", topics: [], topicsStale: false, topic: null, tab: "rule", ex: null, cards: null, drill: null,
+  sess: {},     // ochiq mavzuning serverda saqlanadigan holati (qaysi bo'lim, navbatlar, nechanchi savol)
+  last: null }; // oxirgi ochilgan mavzu va bo'lim: bosh sahifadagi «Davom ettirish» uchun
 
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
@@ -181,10 +190,14 @@ function el(tag, attrs = {}, ...kids) {
 }
 // DOM append(null) "null" matnini chiqaradi, shuning uchun bo'shlarini tashlab yuboramiz
 const add = (parent, ...kids) => parent.append(...kids.filter(k => k != null && k !== false));
-async function api(path, body) {
+function authHeaders(json) {
   const headers = {};
   if (INIT) headers["X-Telegram-Init-Data"] = INIT;
-  if (body) headers["Content-Type"] = "application/json";
+  if (json) headers["Content-Type"] = "application/json";
+  return headers;
+}
+async function api(path, body) {
+  const headers = authHeaders(!!body);
   const r = await fetch(path, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
   if (r.status === 401) { showLocked(); throw new Error("auth"); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
@@ -255,6 +268,7 @@ async function boot() {
   // Telegram ma'lumoti URL'ning # qismida keladi; SDK uni o'qib bo'lgan, manzilni tozalaymiz
   if (/^#?tgWebApp/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   S.me = await api("/api/me");
+  S.last = S.me.last || null;
   S.topics = await api("/api/topics");
   await route();
 }
@@ -300,11 +314,16 @@ async function showHome() {
     return;
   }
   const name = S.me && S.me.first_name;
-  $sheet.replaceChildren(
+  const last = S.last && S.topics.find(t => t.slug === S.last.slug);
+  const tabName = last && (TABS.find(([k]) => k === S.last.tab) || TABS[0])[1];
+  $sheet.replaceChildren();
+  add($sheet,
     el("h2", { class: "hello" }, name ? `Salom, ${name}!` : "Mavzular"),
     el("p", { class: "legend muted small" },
       el("span", {}, el("span", { class: "key l" }), "o'zlashtirildi (3 marta ketma-ket to'g'ri)"),
       el("span", {}, el("span", { class: "key s" }), "jarayonda")),
+    last ? el("a", { class: "resume", href: "#" + encodeURIComponent(last.slug) },
+      el("span", { class: "small" }, `Davom ettirish · ${tabName}`), el("strong", {}, last.title)) : null,
     el("div", { class: "topics" }, S.topics.map(topicCard)));
   window.scrollTo(0, 0);
 }
@@ -328,12 +347,58 @@ function topicCard(t) {
 }
 
 // ---------- Mavzu ichi ----------
-async function openTopic(slug) {
+async function openTopic(slug, tab) {
+  await pushChain; // oldingi holat yozib bo'linsin, aks holda server eskisini qaytaradi
   S.topic = await api("/api/topics/" + encodeURIComponent(slug));
+  const sess = S.topic.session;
+  S.sess = sess && typeof sess === "object" && !Array.isArray(sess) ? sess : {};
+  pushed = ""; // birinchi chizishda albatta yuboriladi: server oxirgi ochilgan mavzuni biladi
+  S.tab = tab || (TABS.some(([k]) => k === S.sess.tab) ? S.sess.tab : "rule");
   S.view = "topic"; S.topicsStale = true;
-  S.ex = S.cards = S.drill = null;
+  S.ex = S.cards = S.drill = null; // kerak bo'lganda S.sess dan tiklanadi
   renderHeader(); render(); window.scrollTo(0, 0);
 }
+
+// ---------- Davom ettirish ----------
+// Kartochka, mashq va ramka navbati (savollar tartibi, nechanchisida to'xtalgani, natija) har
+// o'zgarishda serverga yoziladi. Daftar yopilib qayta ochilsa yoki boshqa qurilmadan kirilsa,
+// o'sha joydan davom etadi. Navbatlar savol id'lari ko'rinishida saqlanadi.
+const ids = list => list.map(i => i.id);
+let pushed = "", pushChain = Promise.resolve();
+function restoreRun(saved, pool) {
+  if (!saved || !Array.isArray(saved.ids)) return null;
+  const map = new Map(pool.map(i => [i.id, i]));
+  const pick = list => (Array.isArray(list) ? list : []).map(id => map.get(id)).filter(Boolean);
+  const queue = pick(saved.ids); // o'chirilgan savollar tushib qoladi
+  if (!queue.length) return null;
+  const num = v => Math.max(0, Math.min(Math.floor(Number(v)) || 0, queue.length));
+  return { queue, i: num(saved.i), ok: num(saved.ok), rest: pick(saved.rest) };
+}
+function persist() {
+  const s = S.sess, c = S.cards, e = S.ex, d = S.drill;
+  s.tab = S.tab;
+  if (c) s.cards = { ids: ids(c.deck), i: c.i, ok: c.ok, rest: ids(c.missed) };
+  if (e) {
+    s.exFilter = e.filter;
+    if (e.filter !== "weak") { // «Xatolarim» har safar natijalardan yangidan yig'iladi
+      const answered = e.res && !e.res.pending ? 1 : 0; // javobi ko'rsatilgan savol o'tilgan hisoblanadi
+      s.ex = s.ex || {};
+      s.ex[e.filter] = { ids: ids(e.queue), i: Math.min(e.i + answered, e.queue.length), ok: e.ok, rest: ids(e.wrong) };
+    }
+  }
+  if (d) { s.drills = s.drills || {}; s.drills[d.frame] = { ids: ids(d.queue), i: d.i, ok: d.ok }; }
+  S.last = { slug: S.topic.slug, tab: S.tab };
+  const body = JSON.stringify(s);
+  if (body === pushed) return;
+  pushed = body;
+  const path = `/api/topics/${encodeURIComponent(S.topic.slug)}/session`;
+  // keepalive: sahifa yopilayotgan bo'lsa ham so'rov yetib boradi
+  pushChain = pushChain.then(() => fetch(path, { method: "PUT", keepalive: true, headers: authHeaders(true), body })).catch(() => {});
+}
+const linkBtn = (label, fn) => el("button", { class: "linkbtn", type: "button", onclick: fn }, label);
+// Hisoblagich satri: chapda «3 / 20», o'ngda havolalar (masalan «↺ Boshidan»); bo'sh havola tashlab ketiladi
+const counterRow = (text, ...links) => el("div", { class: "between" }, el("p", { class: "muted small counter" }, text),
+  el("span", { class: "row" }, links));
 
 const ICONS = {
   rule: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
@@ -361,6 +426,7 @@ function render() {
   const body = el("section", { role: "tabpanel" });
   ({ rule: renderRule, cards: renderCards, ex: renderEx, drill: renderDrill, plan: renderPlan })[S.tab](body);
   $sheet.replaceChildren(el("h2", { class: "title" }, t.title), nav, body);
+  persist();
 }
 
 // ---------- Qoida ----------
@@ -451,19 +517,23 @@ function renderRule(box) {
 function renderCards(box) {
   const all = S.topic.items.filter(i => i.kind === "card");
   if (!all.length) { box.append(el("p", { class: "muted" }, "Bu mavzuda kartochka yo'q.")); return; }
-  if (!S.cards) S.cards = { deck: shuffle(all), i: 0, flipped: false, ok: 0, missed: [] };
+  const fresh = () => ({ deck: shuffle(all), i: 0, flipped: false, ok: 0, missed: [] });
+  if (!S.cards) {
+    const r = restoreRun(S.sess.cards, all);
+    S.cards = r ? { deck: r.queue, i: r.i, flipped: false, ok: r.ok, missed: r.rest } : fresh();
+  }
   const c = S.cards;
   if (c.i >= c.deck.length) {
     box.append(el("p", {}, `Hammasi aylantirildi. Bildingiz: ${c.ok}/${c.deck.length}.`),
       el("div", { class: "row" },
         c.missed.length ? el("button", { class: "btn primary", onclick: () => { S.cards = { deck: shuffle(c.missed), i: 0, flipped: false, ok: 0, missed: [] }; render(); } }, `Bilmaganlarimni qayta (${c.missed.length})`) : null,
-        el("button", { class: "btn", onclick: () => { S.cards = null; render(); } }, "Hammasini qaytadan")));
+        el("button", { class: "btn", onclick: () => { S.cards = fresh(); render(); } }, "Hammasini qaytadan")));
     return;
   }
   const it = c.deck[c.i];
   const flip = () => { c.flipped = true; render(); speak(it.answers[0]); };
   const grade = async ok => { if (ok) c.ok++; else c.missed.push(it); c.i++; c.flipped = false; render(); api("/api/review", { item_id: it.id, correct: ok }).catch(() => {}); };
-  box.append(el("p", { class: "muted small counter" }, `${c.i + 1} / ${c.deck.length}`),
+  box.append(counterRow(`${c.i + 1} / ${c.deck.length}`, c.i > 0 && linkBtn("↺ Boshidan", () => { S.cards = fresh(); render(); })),
     el("div", { class: "card", tabindex: "0", role: "button", "aria-label": "Ag'darish", onclick: () => !c.flipped && flip() },
       el("div", { class: "prompt" }, it.prompt),
       c.flipped ? el("div", { class: "ink" }, it.answers[0]) : el("div", { class: "muted small" }, "Ruschasini ovoz chiqarib ayting, keyin ag'daring (bo'sh joy tugmasi)."),
@@ -485,12 +555,17 @@ function newEx(filter) {
   const pool = filter === "weak" ? weakItems() : S.topic.items.filter(i => (filter === "all" ? EX_ALL : [filter]).includes(i.kind));
   S.ex = { filter, queue: shuffle(pool), i: 0, ok: 0, res: null, given: "", wrong: [] };
 }
+function openEx(filter) { // saqlangan navbat bo'lsa o'sha joydan davom etadi, bo'lmasa yangisi tuziladi
+  const r = filter === "weak" ? null : restoreRun((S.sess.ex || {})[filter], S.topic.items.filter(i => EX_ALL.includes(i.kind)));
+  if (r) S.ex = { filter, queue: r.queue, i: r.i, ok: r.ok, res: null, given: "", wrong: r.rest };
+  else newEx(filter);
+}
 function renderEx(box) {
-  if (!S.ex) newEx("all");
+  if (!S.ex) openEx(EX_KINDS.some(([k]) => k === S.sess.exFilter) ? S.sess.exFilter : "all");
   const e = S.ex;
   const nWeak = weakItems().length;
   box.append(el("div", { class: "row", style: "margin-bottom:1rem" }, EX_KINDS.map(([k, label]) =>
-    el("button", { class: "chip", "aria-pressed": String(e.filter === k), onclick: () => { newEx(k); render(); } },
+    el("button", { class: "chip", "aria-pressed": String(e.filter === k), onclick: () => { if (k !== e.filter) { openEx(k); render(); } } },
       k === "weak" && nWeak ? `${label} (${nWeak})` : label))));
   if (!e.queue.length) { box.append(el("p", { class: "muted" }, e.filter === "weak" ? "Xato qilingan savol qolmadi." : "Bu turda mashq yo'q.")); return; }
   if (e.i >= e.queue.length) {
@@ -503,7 +578,7 @@ function renderEx(box) {
   const it = e.queue[e.i];
   const prompt = promptNode(it.prompt);
   if (it.kind === "fix") prompt.classList.add("flawed");
-  box.append(el("p", { class: "muted small counter" }, `${e.i + 1} / ${e.queue.length} · ${EX_LABEL[it.kind]}`), prompt);
+  box.append(counterRow(`${e.i + 1} / ${e.queue.length} · ${EX_LABEL[it.kind]}`, e.i > 0 && linkBtn("↺ Boshidan", () => { newEx(e.filter); render(); })), prompt);
 
   const submit = async answer => {
     if (e.res) return;
@@ -554,9 +629,16 @@ function renderDrill(box) {
   const frames = [...new Map(items.map(i => [i.prompt, i.extra.title || i.prompt])).entries()];
   if (!S.drill) {
     box.append(el("p", { class: "muted", style: "max-width:58ch" }, "Ramka bir xil qoladi, faqat so'z almashadi. So'zni ko'rgan zahoti butun gapni ovoz chiqarib ayting. 2,5 soniyadan keyin javob ochiladi."),
-      el("div", { class: "row" }, frames.map(([p, title]) => el("button", { class: "btn", onclick: () => {
-        S.drill = { frame: p, queue: shuffle(items.filter(i => i.prompt === p)), i: 0, ok: 0, shown: false }; render();
-      } }, title))));
+      el("div", { class: "row" }, frames.map(([p, title]) => {
+        const pool = items.filter(i => i.prompt === p);
+        const r = restoreRun((S.sess.drills || {})[p], pool);
+        const mid = r && r.i > 0 && r.i < r.queue.length; // yarmida qolgan aylana davom etadi
+        return el("button", { class: "btn", onclick: () => {
+          S.drill = mid ? { frame: p, queue: r.queue, i: r.i, ok: r.ok, shown: false }
+                        : { frame: p, queue: shuffle(pool), i: 0, ok: 0, shown: false };
+          render();
+        } }, mid ? `${title} · ${r.i}/${r.queue.length}` : title);
+      })));
     return;
   }
   const d = S.drill;
@@ -570,7 +652,10 @@ function renderDrill(box) {
   const full = fill(it.prompt, it.answers[0]);
   const show = () => { if (d.shown) return; d.shown = true; clearTimeout(d.timer); render(); speak(full); };
   const grade = ok => { if (ok) d.ok++; d.i++; d.shown = false; render(); api("/api/review", { item_id: it.id, correct: ok }).catch(() => {}); };
-  box.append(el("p", { class: "muted small counter" }, `${d.i + 1} / ${d.queue.length}`), promptNode(it.prompt),
+  box.append(counterRow(`${d.i + 1} / ${d.queue.length}`,
+      linkBtn("Boshqa ramka", () => { clearTimeout(d.timer); S.drill = null; render(); }),
+      d.i > 0 && linkBtn("↺ Boshidan", () => { S.drill = { ...d, queue: shuffle(d.queue), i: 0, ok: 0, shown: false }; render(); })),
+    promptNode(it.prompt),
     el("p", { style: "font-size:1.25rem;margin:0" }, `${it.extra.uz || ""} → `, el("strong", {}, it.extra.base || "")));
   if (!d.shown) {
     const bar = el("div", { class: "bar" }, el("i"));
@@ -588,28 +673,24 @@ function renderDrill(box) {
 }
 
 // ---------- 7 kun ----------
+// Reja faqat yo'l-yo'riq: kunlar va vazifalar ro'yxati. «Bajarildi» belgisi yo'q.
 function renderPlan(box) {
   const t = S.topic;
   if (!t.plan.length) { box.append(el("p", { class: "muted" }, "Bu mavzuda reja yo'q.")); return; }
   if (!t.started_on || !t.active) {
-    box.append(el("p", { style: "max-width:52ch" }, t.started_on ? "Bu mavzu hozir faol emas. Faol qilsangiz, bot shu mavzu bo'yicha so'raydi." : "Reja boshlanganda bot har kuni ertalab vazifani yuboradi, kechqurun bajarildimi deb so'raydi."),
-      el("button", { class: "btn primary", onclick: async () => { await api(`/api/topics/${t.slug}/activate`, { restart: false }); S.tab = "plan"; await openTopic(t.slug); } }, t.started_on ? "Faol qilish" : "Bugundan boshlash"));
+    box.append(el("p", { style: "max-width:52ch" }, t.started_on ? "Bu mavzu hozir faol emas. Faol qilsangiz, bot shu mavzu bo'yicha so'raydi." : "Reja boshlanganda bot shu mavzu bo'yicha so'raydi va har kuni ertalab bugungi vazifani eslatadi."),
+      el("button", { class: "btn primary", onclick: async () => { await api(`/api/topics/${t.slug}/activate`, { restart: false }); await openTopic(t.slug, "plan"); } }, t.started_on ? "Faol qilish" : "Bugundan boshlash"));
     if (!t.started_on) return;
   }
   const list = el("ol", { class: "days" });
   t.plan.forEach((day, idx) => {
-    const n = idx + 1, st = t.log[n], isToday = n === t.today;
-    const mark = st === "done" ? el("span", { class: "status-done" }, " ✓ bajarildi") : st === "missed" ? el("span", { class: "status-missed" }, " ✗ bajarilmadi") : null;
-    const set = async status => { t.log = await api("/api/plan", { slug: t.slug, day: n, status }); render(); };
+    const n = idx + 1, isToday = n === t.today;
     list.append(el("li", { class: isToday ? "today" : "" },
-      el("h4", {}, `${n}-kun`, isToday ? el("span", { class: "muted" }, " · bugun") : null, mark),
-      el("ul", {}, day.tasks.map(x => el("li", {}, x))),
-      t.today && n <= t.today ? el("div", { class: "row" },
-        el("button", { class: "btn good", "aria-pressed": String(st === "done"), onclick: () => set("done") }, "Bajarildi"),
-        el("button", { class: "btn bad", "aria-pressed": String(st === "missed"), onclick: () => set("missed") }, "Bajarilmadi")) : null));
+      el("h4", {}, `${n}-kun`, isToday ? el("span", { class: "muted" }, " · bugun") : null),
+      el("ul", {}, day.tasks.map(x => el("li", {}, x)))));
   });
   box.append(list, el("p", { class: "small", style: "margin-top:1.5rem" },
-    el("button", { class: "chip", onclick: async () => { if (!confirm("7 kunlik reja bugundan qaytadan boshlansinmi? Belgilar o'chadi.")) return; await api(`/api/topics/${t.slug}/activate`, { restart: true }); await openTopic(t.slug); } }, "Rejani qaytadan boshlash")));
+    el("button", { class: "chip", onclick: async () => { if (!confirm("7 kunlik reja bugundan qaytadan boshlansinmi?")) return; await api(`/api/topics/${t.slug}/activate`, { restart: true }); await openTopic(t.slug, "plan"); } }, "Rejani qaytadan boshlash")));
 }
 
 document.addEventListener("keydown", ev => { if (keys && !ev.metaKey && !ev.ctrlKey && !ev.altKey) keys(ev); });

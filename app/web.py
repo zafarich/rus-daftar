@@ -4,6 +4,7 @@ Kirish ikki yo'l bilan:
   - Telegram Mini App: sahifa har so'rovda X-Telegram-Init-Data sarlavhasini yuboradi (imzo tekshiriladi);
   - brauzer: botdagi shaxsiy havola (/login?t=...) imzolangan cookie qo'yadi.
 """
+import json
 import pathlib
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,6 +19,11 @@ LOCKED = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width
           "<title>Rus daftari</title><body style='font-family:system-ui;padding:2rem;max-width:32rem'>"
           "<h1>Rus daftari</h1><p>Havola eskirgan yoki noto'g'ri. Telegram botda <b>/daftar</b> "
           "buyrug'ini yuboring.</p>")
+
+# Daftardagi holat (kartochka, mashq va ramka navbati, qaysi savolda to'xtalgani) kv jadvalida turadi:
+#   web:<uid>:<topic_id> — shu mavzudagi holat;  web:last:<uid> — oxirgi ochilgan mavzu va bo'lim.
+SESSION_MAX = 40_000   # bayt; bitta mavzuning navbatlari bir necha kilobaytdan oshmaydi
+TABS = ("rule", "cards", "ex", "drill", "plan")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -70,7 +76,7 @@ def index():
 def me(req: Request):
     uid = req.state.uid
     u = db.q1("SELECT id, first_name, username FROM users WHERE id=?", (uid,))
-    return {**u, "browser_url": auth.login_url(uid)}
+    return {**u, "browser_url": auth.login_url(uid), "last": db.kv_get(f"web:last:{uid}")}
 
 
 @app.get("/api/topics")
@@ -87,9 +93,32 @@ def topic(slug: str, req: Request):
     return {
         "slug": t["slug"], "title": t["title"], "summary": t["summary"],
         "active": bool(t["active"]), "started_on": t["started_on"],
-        "plan": db.plan_of(t), "log": db.plan_log(uid, t["id"]), "today": db.plan_day(t),
+        "plan": db.plan_of(t), "today": db.plan_day(t),
         "items": db.topic_items(uid, t["id"]),
+        "session": db.kv_get(f"web:{uid}:{t['id']}", {}),
     }
+
+
+@app.put("/api/topics/{slug}/session")
+async def save_session(slug: str, req: Request):
+    """Sahifa har o'zgarishda shu mavzudagi holatini yuboradi; keyingi ochilishda o'sha joydan davom etadi."""
+    uid = req.state.uid
+    t = db.topic_by_slug(slug)
+    if not t:
+        raise HTTPException(404, "Mavzu topilmadi")
+    raw = await req.body()
+    if len(raw) > SESSION_MAX:
+        raise HTTPException(413, "Holat juda katta")
+    try:
+        state = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "JSON emas")
+    if not isinstance(state, dict):
+        raise HTTPException(400, "Obyekt kutilgan")
+    db.kv_set(f"web:{uid}:{t['id']}", state)
+    tab = state.get("tab")
+    db.kv_set(f"web:last:{uid}", {"slug": t["slug"], "tab": tab if tab in TABS else "rule"})
+    return {"ok": True}
 
 
 class CheckIn(BaseModel):
@@ -117,24 +146,6 @@ def review(body: ReviewIn, req: Request):
     if not db.get_item(body.item_id):
         raise HTTPException(404, "Savol topilmadi")
     return {"box": db.review(req.state.uid, body.item_id, body.correct, "web-self")}
-
-
-class PlanIn(BaseModel):
-    slug: str
-    day: int
-    status: str
-
-
-@app.post("/api/plan")
-def plan(body: PlanIn, req: Request):
-    t = db.topic_by_slug(body.slug)
-    if not t:
-        raise HTTPException(404, "Mavzu topilmadi")
-    try:
-        db.set_plan(req.state.uid, t["id"], body.day, body.status)
-    except db.TopicError as e:
-        raise HTTPException(400, str(e))
-    return db.plan_log(req.state.uid, t["id"])
 
 
 class ActIn(BaseModel):

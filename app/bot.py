@@ -72,13 +72,6 @@ def web_kb(uid: int):
     ])
 
 
-def plan_kb(tid, day):
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Bajarildi", callback_data=f"pl:{tid}:{day}:done"),
-        InlineKeyboardButton(text="❌ Bajarilmadi", callback_data=f"pl:{tid}:{day}:missed"),
-    ]])
-
-
 def next_quiz_time() -> str | None:
     hm = db.now().strftime("%H:%M")
     later = sorted(t for t in config.QUIZ_TIMES if t > hm)
@@ -200,8 +193,7 @@ async def cmd_start(m: Message, uid: int):
     await m.answer(
         "Salom! Men rus tili daftaringizman.\n\n"
         f"Har kuni {', '.join(config.QUIZ_TIMES)} da o'zim savol yuboraman: javobni shu yerga yozing.\n"
-        f"Ertalab {config.PLAN_MORNING} da bugungi vazifani, kechqurun {config.PLAN_EVENING} da "
-        "«bajarildimi?» deb so'rayman.\n\n"
+        f"Ertalab {config.PLAN_MORNING} da 7 kunlik rejaning bugungi vazifasini eslataman.\n\n"
         f"Faol mavzu: <b>{esc(t['title']) if t else 'yo‘q'}</b>\n\n"
         "/quiz — hozir boshlash\n/plan — 7 kunlik reja\n/topics — mavzular\n/stats — natijalar\n"
         "/off — avtomatik xabarlarni o'chirish",
@@ -303,21 +295,19 @@ async def cmd_plan(m: Message, uid: int):
     if not t:
         await m.answer("Faol mavzu yo'q. /topics")
         return
-    plan, log_, day = db.plan_of(t), db.plan_log(uid, t["id"]), db.plan_day(t)
-    mark = {"done": "✅", "missed": "❌"}
+    plan, day = db.plan_of(t), db.plan_day(t)
     lines = [f"<b>{esc(t['title'])}</b>"]
-    for i, d in enumerate(plan, 1):
-        s = mark.get(log_.get(i), "▫️")
-        lines.append(f"{s} {i}-kun{' ← bugun' if i == day else ''}")
-    kb = None
-    if day and 1 <= day <= len(plan):
-        lines.append(f"\n<b>Bugungi vazifalar ({day}-kun):</b>")
+    if not day:
+        lines.append("Reja hali boshlanmagan: /restart")
+    elif day > len(plan):
+        lines.append(f"{len(plan)} kunlik reja tugadi. Qaytadan: /restart · boshqa mavzu: /topics")
+    else:
+        lines.append(f"<b>Bugun {day}-kun / {len(plan)}:</b>")
         lines += [f"• {esc(x)}" for x in plan[day - 1]["tasks"]]
-        if day not in log_:
-            kb = plan_kb(t["id"], day)
-    elif not day:
-        lines.append("\nReja hali boshlanmagan: /restart")
-    await m.answer("\n".join(lines), reply_markup=kb)
+        if day < len(plan):
+            lines.append(f"\n<i>Ertaga ({day + 1}-kun):</i>")
+            lines += [f"<i>• {esc(x)}</i>" for x in plan[day]["tasks"]]
+    await m.answer("\n".join(lines))
 
 
 @router.message(Command("stats"))
@@ -348,17 +338,10 @@ async def cb_choice(cb: CallbackQuery, bot: Bot, uid: int):
 
 
 @router.callback_query(F.data.startswith("pl:"))
-async def cb_plan(cb: CallbackQuery, bot: Bot, uid: int):
-    _, tid, day, status = cb.data.split(":")
-    tid, day = int(tid), int(day)
-    db.set_plan(uid, tid, day, status)
-    await cb.answer("Belgilandi")
+async def cb_plan_old(cb: CallbackQuery):
+    """Eski xabarlardagi «Bajarildi / Bajarilmadi» tugmalari: belgilash olib tashlangan."""
+    await cb.answer("Reja endi belgilanmaydi")
     await cb.message.edit_reply_markup(reply_markup=None)
-    await cb.message.answer(f"{day}-kun: {'✅ bajarildi' if status == 'done' else '❌ bajarilmadi'}"
-                            + ("" if status == "done" else "\nErtaga shu vazifalarni ham qo'shib qiling."))
-    t = db.q1("SELECT * FROM topics WHERE id=?", (tid,))
-    if t and day >= len(db.plan_of(t)):
-        await send_plan_summary(bot, uid, t)
 
 
 @router.message(F.text & ~F.text.startswith("/"))
@@ -368,17 +351,15 @@ async def on_text(m: Message, bot: Bot, uid: int):
 
 
 # ---------- rejalashtiruvchi ----------
-async def send_plan_summary(bot: Bot, uid: int, t):
+async def plan_finished(bot: Bot, uid: int, t):
+    """Reja tugaganini bir marta aytadi; keyin ertalabki eslatma to'xtaydi."""
     flag = f"plan_done:{uid}:{t['id']}"
     if db.kv_get(flag):
         return
     db.kv_set(flag, True)
-    plan, log_ = db.plan_of(t), db.plan_log(uid, t["id"])
-    done = sum(1 for v in log_.values() if v == "done")
     await send(bot, uid,
-               f"🏁 <b>{esc(t['title'])}</b>: {len(plan)} kundan <b>{done}</b> tasi bajarildi.\n"
-               + ("Zo'r! Keyingi mavzu: /topics" if done >= len(plan) - 1
-                  else "Rejani qaytadan boshlash: /restart"))
+               f"🏁 <b>{esc(t['title'])}</b>: {len(db.plan_of(t))} kunlik reja tugadi.\n"
+               "Keyingi mavzu: /topics · shu mavzuni qaytadan: /restart")
 
 
 async def quiz_job(bot: Bot, uid: int):
@@ -392,30 +373,15 @@ async def morning(bot: Bot, uid: int):
     t = db.active_topic(uid)
     if not t or not t["started_on"]:
         return
-    plan, log_, day = db.plan_of(t), db.plan_log(uid, t["id"]), db.plan_day(t)
+    plan, day = db.plan_of(t), db.plan_day(t)
     if not plan:
         return
     if day > len(plan):
-        await send_plan_summary(bot, uid, t)
+        await plan_finished(bot, uid, t)
         return
     lines = [f"☀️ <b>{esc(t['title'])}</b> — {day}-kun / {len(plan)}"]
     lines += [f"• {esc(x)}" for x in plan[day - 1]["tasks"]]
-    if not await send(bot, uid, "\n".join(lines)):
-        return
-    if day > 1 and (day - 1) not in log_:
-        await send(bot, uid, f"Kechagi {day - 1}-kun belgilanmagan:", reply_markup=plan_kb(t["id"], day - 1))
-
-
-async def evening(bot: Bot, uid: int):
-    t = db.active_topic(uid)
-    if not t or not t["started_on"]:
-        return
-    plan, log_, day = db.plan_of(t), db.plan_log(uid, t["id"]), db.plan_day(t)
-    if not plan or day > len(plan) or day in log_:
-        return
-    lines = [f"🌙 Bugungi {day}-kun vazifalari bajarildimi?"]
-    lines += [f"• {esc(x)}" for x in plan[day - 1]["tasks"]]
-    await send(bot, uid, "\n".join(lines), reply_markup=plan_kb(t["id"], day))
+    await send(bot, uid, "\n".join(lines))
 
 
 async def broadcast(bot: Bot, job, name: str):
@@ -444,8 +410,6 @@ async def scheduler(bot: Bot):
                     jobs.append((quiz_job, "quiz"))
                 if hm == config.PLAN_MORNING:
                     jobs.append((morning, "morning"))
-                if hm == config.PLAN_EVENING:
-                    jobs.append((evening, "evening"))
                 for job, name in jobs:
                     task = asyncio.create_task(broadcast(bot, job, name))
                     running.add(task)

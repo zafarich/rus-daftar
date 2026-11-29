@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS progress(
   box INTEGER DEFAULT 0, due_at TEXT, correct INTEGER DEFAULT 0,
   wrong INTEGER DEFAULT 0, last_at TEXT, PRIMARY KEY(user_id, item_id));
 CREATE INDEX IF NOT EXISTS progress_due ON progress(user_id, due_at);
+-- plan_log: rejadagi eski «bajarildi / bajarilmadi» belgilari. Endi yozilmaydi va o'qilmaydi.
 CREATE TABLE IF NOT EXISTS plan_log(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
@@ -394,7 +395,6 @@ def _start_plan(uid: int, topic_id: int, restart: bool = False):
         x("INSERT INTO user_topics(user_id,topic_id,started_on) VALUES(?,?,?) "
           "ON CONFLICT(user_id,topic_id) DO UPDATE SET started_on=excluded.started_on",
           (uid, topic_id, today().isoformat()))
-        x("DELETE FROM plan_log WHERE user_id=? AND topic_id=?", (uid, topic_id))
         kv_del(f"plan_done:{uid}:{topic_id}")
     else:
         x("INSERT INTO user_topics(user_id,topic_id,started_on) VALUES(?,?,?) "
@@ -439,19 +439,6 @@ def plan_day(t, d: date | None = None):
     if not t or not t["started_on"]:
         return None
     return ((d or today()) - date.fromisoformat(t["started_on"])).days + 1
-
-
-def plan_log(uid: int, topic_id: int) -> dict[int, str]:
-    return {r["day"]: r["status"] for r in q(
-        "SELECT day,status FROM plan_log WHERE user_id=? AND topic_id=?", (uid, topic_id))}
-
-
-def set_plan(uid: int, topic_id: int, day: int, status: str):
-    if status not in ("done", "missed"):
-        raise TopicError("status: done yoki missed")
-    x("INSERT INTO plan_log(user_id,topic_id,day,status,at) VALUES(?,?,?,?,?) "
-      "ON CONFLICT(user_id,topic_id,day) DO UPDATE SET status=excluded.status, at=excluded.at",
-      (uid, topic_id, day, status, iso(now())))
 
 
 # ---------- takrorlash ----------

@@ -2,10 +2,12 @@
 
 Bitta konteynerda ikki narsa ishlaydi:
 
-- **Telegram bot.** Kuniga bir necha marta o'zi savol yuboradi (so'z, predlog, qo'shimcha, to'liq gap, tanlash), javobingizni tekshiradi va keyingisiga o'tadi. Ertalab 7 kunlik rejaning bugungi vazifasini yuboradi, kechqurun «Bajarildimi?» deb so'raydi.
+- **Telegram bot.** Kuniga bir necha marta o'zi savol yuboradi (so'z, predlog, qo'shimcha, to'liq gap, tanlash), javobingizni tekshiradi va keyingisiga o'tadi. Ertalab 7 kunlik rejaning bugungi vazifasini eslatadi (reja faqat yo'l-yo'riq, belgilash so'ralmaydi).
 - **Veb-daftar** (`https://DOMAIN`) — Telegram Mini App sifatida bot ichida ochiladi, brauzerda ham ishlaydi. Bo'limlar: qoida (jadval, misol va chizmalar bilan), flip kartochkalar, mashq (bo'sh joy / qo'shimcha / tanlash / xatoni topish / tarjima / to'liq gap, alohida «Xatolarim» ro'yxati), tezkor «ramka» mashqi va 7 kunlik reja. Ruscha javobni ovoz chiqarib o'qiydi, Chrome'da javobni ovoz bilan aytish ham mumkin.
 
 Xato qilingan savol 10 daqiqadan keyin, to'g'ri topilgani esa 1, 2, 4, 8… kundan keyin qaytadi (Leitner takrorlash usuli).
+
+**Davom ettirish.** Daftar kartochka, mashq va ramkada qaysi savolda to'xtaganingizni serverda saqlaydi. Sahifa yopilib qolsa yoki boshqa qurilmadan kirsangiz, o'sha joydan davom etasiz; bosh sahifada «Davom ettirish» tugmasi chiqadi. Boshidan boshlash uchun hisoblagich yonidagi «↺ Boshidan»ni bosing.
 
 **Ko'p foydalanuvchi.** Botdan istalgan Telegram foydalanuvchisi foydalana oladi. Mavzu va savollar umumiy, natijalar, 7 kunlik reja va faol mavzu esa har kimniki alohida. Bot va daftar bitta bazadan foydalanadi, shuning uchun bir odamning botdagi va daftardagi natijalari umumiy.
 
@@ -119,7 +121,7 @@ docker compose exec daftar python manage.py users                 # foydalanuvch
 |---|---|
 | `/quiz`, `/quiz 15` | Savollarni hozir boshlash |
 | `/hint`, `/skip`, `/stop` | Yordam, o'tkazish, to'xtatish |
-| `/plan` | 7 kunlik reja, bugungi vazifa, belgilash |
+| `/plan` | 7 kunlik reja: bugungi va ertangi vazifa |
 | `/topics`, `/topic slug` | Mavzular, faol mavzuni almashtirish |
 | `/restart` | Faol mavzuning 7 kunini qaytadan boshlash |
 | `/stats` | Bugungi va haftalik natija |
@@ -129,7 +131,7 @@ docker compose exec daftar python manage.py users                 # foydalanuvch
 
 Botni bloklagan foydalanuvchiga avtomatik xabar yuborish o'zi to'xtaydi, u yana yozsa qayta yoqiladi.
 
-Vaqtlar `.env` da sozlanadi: `QUIZ_TIMES`, `PLAN_MORNING`, `PLAN_EVENING`.
+Vaqtlar `.env` da sozlanadi: `QUIZ_TIMES`, `PLAN_MORNING`.
 
 ## AI tekshiruv (ixtiyoriy)
 
