@@ -7,6 +7,8 @@ Bitta konteynerda ikki narsa ishlaydi:
 
 Xato qilingan savol 10 daqiqadan keyin, to'g'ri topilgani esa 1, 2, 4, 8… kundan keyin qaytadi (Leitner takrorlash usuli).
 
+**Lug'at.** Daftarda alohida «Lug'at» bo'limi bor: vaziyat bo'yicha so'z to'plamlari, saralash (qaysi so'zni bilasiz, qaysini yo'q) va oraliq bilan takrorlash. Bot kunlik savollarining bir qismini lug'atdan beradi. Batafsil: pastdagi «Lug'at» bo'limi.
+
 **Davom ettirish.** Daftar kartochka, mashq va ramkada qaysi savolda to'xtaganingizni serverda saqlaydi. Sahifa yopilib qolsa yoki boshqa qurilmadan kirsangiz, o'sha joydan davom etasiz; bosh sahifada «Davom ettirish» tugmasi chiqadi. Boshidan boshlash uchun hisoblagich yonidagi «↺ Boshidan»ni bosing.
 
 **Ko'p foydalanuvchi.** Botdan istalgan Telegram foydalanuvchisi foydalana oladi. Mavzu va savollar umumiy, natijalar, 7 kunlik reja va faol mavzu esa har kimniki alohida. Bot va daftar bitta bazadan foydalanadi, shuning uchun bir odamning botdagi va daftardagi natijalari umumiy.
@@ -115,6 +117,56 @@ docker compose exec daftar python manage.py activate predlozhny   # standart mav
 docker compose exec daftar python manage.py users                 # foydalanuvchilar soni
 ```
 
+## Lug'at
+
+So'z bitta narsa emas, bir nechta **qirra**dan iborat, va har biri alohida tekshiriladi:
+
+| Qirra | Savol | Misol |
+|---|---|---|
+| tanish | ruschasi ko'rsatiladi, tarjimasi tanlanadi | писать → yozmoq |
+| aytish | o'zbekchasi ko'rsatiladi, ruschasi yoziladi | yozmoq → писать |
+| gapda ishlatish | misol gapdagi bo'sh joy to'ldiriladi | Я ___ письмо. → пишу |
+| shakllar | faqat oldindan aytib bo'lmaydiganlari | пишу, пишешь · написать · друзья · много друзей |
+
+**Saralash.** Har bir to'plam oldidan o'tiladi. O'zbekchasi chiqadi, ruschasi yoziladi. Yoza olmasangiz, javob ochilmaydi: ruscha so'z va to'rtta tarjima chiqadi (taniysizmi?). Yoza olsangiz, so'zning qiyin shakllari so'raladi. Natijada har bir so'z to'rt holatdan biriga tushadi: **bilmayman**, **taniyman**, **ayta olaman** (ba'zi shakllari yetishmaydi), **to'liq**.
+
+**O'rganish.** Saralashda to'g'ri javob berilgan qirra 16 kundan keyin yana bir marta so'raladi (bitta to'g'ri javob tasodif bo'lishi mumkin). Bilmaganlari navbatga tushadi: kuniga `VOCAB_NEW_PER_DAY` (10) ta yangi so'z va `VOCAB_FORMS_PER_DAY` (15) ta yangi shakl boshlanadi, «taniyman» so'zlar birinchi keladi. Qolgani mavzulardagi kabi: xato — 10 daqiqadan keyin, to'g'ri — 1, 2, 4, 8, 16, 32 kundan keyin.
+
+### So'z to'plami fayli
+
+`vocab/NN_nom.json`, mavzular kabi yuklanadi: `.venv/bin/python manage.py check vocab/07_….json`, keyin `import`. Qayta import qilinganda o'zgarmagan so'zlarning natijasi saqlanadi.
+
+```json
+{
+  "slug": "fellar1", "sort": 2, "title": "Eng kerakli fe'llar",
+  "words": [
+    {"ru": "писа'ть", "uz": "yozmoq", "p": "v",
+     "ex": "Я [пишу] письмо. | Men xat yozyapman.",
+     "conj": "пишу', пи'шешь", "pair": "написа'ть"},
+    {"ru": "друг", "uz": "do'st", "ex": "Это мой [друг]. | Bu mening do'stim.",
+     "pl": "друзья'", "gpl": "друзе'й"}
+  ]
+}
+```
+
+Ruscha so'zda **urg'uli unlidan keyin `'`** qo'yiladi (bir bo'g'inli so'z va «ё»da shart emas); daftarda u urg'u belgisi bo'lib ko'rinadi, javob tekshiruvida hisobga olinmaydi.
+
+| Maydon | Ma'nosi |
+|---|---|
+| `ru`, `uz` | so'z va tarjimasi. `uz` saralashda savol bo'ladi, shuning uchun to'plam ichida takrorlanmasin; kerak bo'lsa qavsda aniqlik kiriting: `soat (asbob)` |
+| `p` | so'z turi: `v` fe'l, `a` sifat, `x` o'zgarmaydigan so'z; ot uchun yozilmaydi. Tanlash variantlari shu turdan olinadi |
+| `ex` | `ruscha gap | o'zbekcha`. So'zning gapdagi shakli `[…]` ichida: u «gapda ishlatish» savolining javobi |
+| `alt` | «aytish»da qabul qilinadigan boshqa javoblar (sinonimlar) |
+| `note` | qisqa eslatma, kartochkada ko'rinadi |
+| `g` | jinsi (`m`, `f`, `n`), faqat aniq bo'lmasa: тетрадь, кофе, папа, имя |
+| `pl`, `gpl`, `gen` | noodatiy ko'plik; «много»dan keyingi shakl; o'zagi o'zgaradigan Родительный (отец → отца) |
+| `conj`, `past` | ikki shakl, vergul bilan: `я, ты` va `он, она`. Faqat o'zak o'zgarsa |
+| `pair` | tugallangan jufti |
+| `gov` | boshqaruvi: `Я звоню ___. (брат) = бра'ту` |
+| `comp` | sifatning noodatiy qiyosiy shakli: `лу'чше` |
+
+Qoidaga bo'ysunadigan shakllar yozilmaydi: ular grammatika mavzularida bor.
+
 ## Bot buyruqlari
 
 | Buyruq | Vazifasi |
@@ -132,6 +184,8 @@ docker compose exec daftar python manage.py users                 # foydalanuvch
 Botni bloklagan foydalanuvchiga avtomatik xabar yuborish o'zi to'xtaydi, u yana yozsa qayta yoqiladi.
 
 Vaqtlar `.env` da sozlanadi: `QUIZ_TIMES`, `PLAN_MORNING`.
+
+Har besh savolning ikkitasi lug'atdan beriladi, agar takrorlash vaqti kelgan so'z bo'lsa. Yangi so'zlar faqat daftarda boshlanadi.
 
 ## AI tekshiruv (ixtiyoriy)
 

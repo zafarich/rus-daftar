@@ -1,0 +1,33 @@
+{
+  "slug": "fellar1",
+  "sort": 2,
+  "title": "Eng kerakli fe'llar",
+  "words": [
+    {"ru": "быть", "uz": "bo'lmoq", "p": "v", "ex": "Вчера я [был] дома. | Kecha men uyda edim.", "conj": "бу'ду, бу'дешь", "past": "был, была'", "note": "Hozirgi zamonda aytilmaydi: Я дома. «Буду» — kelasi zamon."},
+    {"ru": "есть", "uz": "bor (mavjud)", "p": "x", "ex": "У меня [есть] брат. | Mening akam bor.", "note": "O'zgarmaydi. Inkori: нет."},
+    {"ru": "де'лать", "uz": "qilmoq", "p": "v", "ex": "Что ты [делаешь]? | Nima qilyapsan?", "pair": "сде'лать"},
+    {"ru": "говори'ть", "uz": "gapirmoq, aytmoq", "p": "v", "alt": ["разгова'ривать"], "ex": "Я [говорю] по-русски. | Men ruscha gapiraman.", "pair": "сказа'ть"},
+    {"ru": "знать", "uz": "bilmoq", "p": "v", "ex": "Я не [знаю]. | Men bilmayman."},
+    {"ru": "хоте'ть", "uz": "xohlamoq", "p": "v", "ex": "Я [хочу] чай. | Men choy xohlayman.", "conj": "хочу', хо'чешь", "note": "Ko'plikda o'zak o'zgaradi: мы хотим, вы хотите, они хотят."},
+    {"ru": "мочь", "uz": "qila olmoq", "p": "v", "ex": "Я [могу] помочь. | Men yordam bera olaman.", "conj": "могу', мо'жешь", "past": "мог, могла'", "pair": "смочь"},
+    {"ru": "идти'", "uz": "bormoq (piyoda, hozir)", "p": "v", "alt": ["ходи'ть"], "ex": "Я [иду] домой. | Men uyga ketyapman.", "conj": "иду', идёшь", "past": "шёл, шла", "pair": "пойти'"},
+    {"ru": "е'хать", "uz": "bormoq (transportda, hozir)", "p": "v", "alt": ["е'здить"], "ex": "Мы [едем] в Самарканд. | Biz Samarqandga ketyapmiz.", "conj": "е'ду, е'дешь", "pair": "пое'хать"},
+    {"ru": "жить", "uz": "yashamoq", "p": "v", "ex": "Я [живу] в Ташкенте. | Men Toshkentda yashayman.", "conj": "живу', живёшь", "past": "жил, жила'"},
+    {"ru": "рабо'тать", "uz": "ishlamoq", "p": "v", "ex": "Где вы [работаете]? | Qayerda ishlaysiz?"},
+    {"ru": "ду'мать", "uz": "o'ylamoq", "p": "v", "ex": "Я [думаю], что это правильно. | Menimcha, bu to'g'ri.", "pair": "поду'мать", "gov": "Я думаю ___. (ты) = о тебе'"},
+    {"ru": "ви'деть", "uz": "ko'rmoq (ko'z bilan)", "p": "v", "ex": "Я [вижу] дом. | Men uyni ko'ryapman.", "conj": "ви'жу, ви'дишь", "pair": "уви'деть"},
+    {"ru": "смотре'ть", "uz": "qaramoq, tomosha qilmoq", "p": "v", "ex": "Мы [смотрим] фильм. | Biz film ko'ryapmiz.", "conj": "смотрю', смо'тришь", "pair": "посмотре'ть", "gov": "Он смотрит ___. (я) = на меня'"},
+    {"ru": "понима'ть", "uz": "tushunmoq", "p": "v", "ex": "Я не [понимаю]. | Men tushunmayapman.", "pair": "поня'ть"},
+    {"ru": "чита'ть", "uz": "o'qimoq (kitob, xat)", "p": "v", "ex": "Я [читаю] книгу. | Men kitob o'qiyapman.", "pair": "прочита'ть"},
+    {"ru": "писа'ть", "uz": "yozmoq", "p": "v", "ex": "Я [пишу] письмо. | Men xat yozyapman.", "conj": "пишу', пи'шешь", "pair": "написа'ть"},
+    {"ru": "учи'ть", "uz": "o'rganmoq, yodlamoq", "p": "v", "alt": ["изуча'ть"], "ex": "Я [учу] русский язык. | Men rus tilini o'rganyapman.", "conj": "учу', у'чишь", "pair": "вы'учить"},
+    {"ru": "люби'ть", "uz": "sevmoq, yaxshi ko'rmoq", "p": "v", "ex": "Я [люблю] плов. | Men palovni yaxshi ko'raman.", "conj": "люблю', лю'бишь"},
+    {"ru": "дава'ть", "uz": "bermoq", "p": "v", "ex": "Он [даёт] мне книгу. | U menga kitob beryapti.", "conj": "даю', даёшь", "pair": "дать", "gov": "Я даю книгу ___. (брат) = бра'ту"},
+    {"ru": "брать", "uz": "olmoq", "p": "v", "ex": "Я [беру] такси. | Men taksi olaman.", "conj": "беру', берёшь", "past": "брал, брала'", "pair": "взять"},
+    {"ru": "ждать", "uz": "kutmoq", "p": "v", "ex": "Я [жду] автобус. | Men avtobus kutyapman.", "conj": "жду, ждёшь", "past": "ждал, ждала'", "pair": "подожда'ть"},
+    {"ru": "спра'шивать", "uz": "so'ramoq", "p": "v", "ex": "Можно [спросить]? | So'rasam maylimi?", "pair": "спроси'ть", "gov": "Я спрашиваю ___. (учитель) = у учи'теля / учи'теля", "note": "«-dan so'ramoq» — у + Родительный: спросить у брата."},
+    {"ru": "отвеча'ть", "uz": "javob bermoq", "p": "v", "ex": "Он не [отвечает]. | U javob bermayapti.", "pair": "отве'тить", "gov": "Я отвечаю ___. (учитель) = учи'телю"},
+    {"ru": "помога'ть", "uz": "yordam bermoq", "p": "v", "ex": "Я [помогаю] маме. | Men onamga yordam beraman.", "pair": "помо'чь", "gov": "Я помогаю ___. (мама) = ма'ме"},
+    {"ru": "покупа'ть", "uz": "sotib olmoq", "p": "v", "ex": "Я [покупаю] хлеб на рынке. | Men nonni bozordan olaman.", "pair": "купи'ть"}
+  ]
+}

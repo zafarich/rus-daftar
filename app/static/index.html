@@ -140,6 +140,27 @@ input.answer{font:inherit;font-size:1.25rem;width:100%;max-width:28rem;padding:.
 .between{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
 .linkbtn{background:none;border:0;padding:.25rem 0;color:var(--ink-soft);font-size:.875rem;white-space:nowrap}
 .linkbtn:hover{color:var(--ink)}
+/* Lug'at */
+.t-full{background:var(--ink)} .t-say{background:var(--ink-soft)} .t-know{background:var(--seen)}
+.t-none{background:color-mix(in srgb,var(--muted) 45%,var(--track))}
+details.word{border-bottom:1px solid var(--line)}
+details.word > summary{display:flex;gap:.6rem;align-items:baseline;padding:.6rem 0;cursor:pointer;list-style:none}
+details.word > summary::-webkit-details-marker{display:none}
+.w-ru{font-weight:600;white-space:nowrap}
+.w-uz{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{font-size:.72rem;border-radius:999px;padding:.05rem .5rem;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
+.st-full{background:var(--ink);border-color:var(--ink);color:var(--sheet)}
+.st-say{border-color:var(--ink);color:var(--ink)}
+.st-know{background:var(--seen);border-color:var(--seen);color:var(--text)}
+.wcard{padding:.25rem 0 1rem;max-width:34rem}
+.wcard .forms{list-style:none;padding:0;margin:.6rem 0}
+.wcard .forms li{display:flex;gap:.6rem;align-items:baseline;padding:.15rem 0}
+.wcard .forms .lab{color:var(--muted);font-size:.85rem;flex:0 0 9.5rem}
+.wcard .miss{color:var(--red)}
+textarea.note{font:inherit;display:block;width:100%;max-width:28rem;min-height:3.4rem;margin:.4rem 0;padding:.5rem .6rem;
+  border:1px solid var(--line);border-radius:6px;background:var(--sheet);color:var(--text)}
+a.btn{display:inline-block;text-decoration:none;color:inherit}
+a.btn.primary{color:var(--sheet)}
 .resume{display:block;margin-top:1.1rem;padding:.8rem 1.1rem .9rem;border-radius:14px;background:var(--ink);color:var(--sheet);
   text-decoration:none;box-shadow:var(--shadow)}
 .resume:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -170,10 +191,13 @@ if (INIT) {
     const bg = getComputedStyle(document.documentElement).getPropertyValue("--sheet").trim();
     if (TG.isVersionAtLeast("6.1")) { TG.setHeaderColor(bg); TG.setBackgroundColor(bg); }
     if (TG.isVersionAtLeast("7.7")) TG.disableVerticalSwipes(); // kartochkada pastga surganda yopilmasin
-    if (TG.isVersionAtLeast("6.1")) TG.BackButton.onClick(() => go(""));
+    if (TG.isVersionAtLeast("6.1")) TG.BackButton.onClick(() => go(S.up ? S.up.to : ""));
   } catch {}
 }
 const S = { view: "home", topics: [], topicsStale: false, topic: null, tab: "rule", ex: null, cards: null, drill: null,
+  up: null,     // «orqaga» qayerga olib boradi: { to: manzil, label: yozuv }; bosh sahifada null
+  vo: null,     // lug'at umumiy holati (bosh sahifadagi kartochka uchun)
+  v: null,      // lug'atdagi ochiq mashg'ulot: { mode, set, step, res }
   sess: {},     // ochiq mavzuning serverda saqlanadigan holati (qaysi bo'lim, navbatlar, nechanchi savol)
   last: null }; // oxirgi ochilgan mavzu va bo'lim: bosh sahifadagi «Davom ettirish» uchun
 
@@ -196,9 +220,9 @@ function authHeaders(json) {
   if (json) headers["Content-Type"] = "application/json";
   return headers;
 }
-async function api(path, body) {
+async function api(path, body, method = "POST") {
   const headers = authHeaders(!!body);
-  const r = await fetch(path, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+  const r = await fetch(path, body ? { method, headers, body: JSON.stringify(body) } : { headers });
   if (r.status === 401) { showLocked(); throw new Error("auth"); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
@@ -276,22 +300,26 @@ async function boot() {
 // ---------- yo'nalish: "#" — mavzular, "#slug" — mavzu ichi ----------
 const onFail = err => { if (err.message !== "auth") $sheet.replaceChildren(el("p", {}, "Yuklab bo'lmadi: " + err.message)); };
 const routeSlug = () => decodeURIComponent(location.hash.slice(1));
+const VOCAB = "lugat"; // #lugat, #lugat/<to'plam>, #lugat/<to'plam>/saralash, #lugat/organish
 function go(slug) {
   if (routeSlug() === slug) route().catch(onFail);
-  else location.hash = slug ? encodeURIComponent(slug) : "";
+  else location.hash = slug ? slug.split("/").map(encodeURIComponent).join("/") : "";
 }
 async function route() {
   const slug = routeSlug();
-  if (slug && S.topics.some(t => t.slug === slug)) await openTopic(slug);
+  if (S.drill) clearTimeout(S.drill.timer);
+  if (S.v) clearTimeout(S.v.timer);
+  if (slug === VOCAB || slug.startsWith(VOCAB + "/")) await showVocab(slug.split("/").slice(1));
+  else if (slug && S.topics.some(t => t.slug === slug)) await openTopic(slug);
   else await showHome();
 }
 window.addEventListener("hashchange", () => route().catch(onFail));
 
 function renderHeader() {
-  const inTopic = S.view === "topic";
+  const up = S.up;
   // Telegram ichida orqaga qaytish uchun Telegram'ning o'z tugmasi bor
-  const left = inTopic && !INIT
-    ? el("button", { class: "back", type: "button", onclick: () => go("") }, "‹ Mavzular")
+  const left = up && !INIT
+    ? el("button", { class: "back", type: "button", onclick: () => go(up.to) }, "‹ " + up.label)
     : el("h1", {}, "Rus daftari");
   // Telegram ichida ovoz bilan ishlash har doim ham ishlamaydi: brauzerda ochish imkoniyati
   const right = INIT && S.me && S.me.browser_url
@@ -299,14 +327,15 @@ function renderHeader() {
     : null;
   $hdr.replaceChildren();
   add($hdr, left, right);
-  if (INIT && TG.isVersionAtLeast("6.1")) inTopic ? TG.BackButton.show() : TG.BackButton.hide();
+  if (INIT && TG.isVersionAtLeast("6.1")) up ? TG.BackButton.show() : TG.BackButton.hide();
 }
 
 // ---------- Bosh sahifa ----------
 async function showHome() {
   if (S.drill) clearTimeout(S.drill.timer);
   if (S.topicsStale) { S.topics = await api("/api/topics"); S.topicsStale = false; }
-  S.view = "home"; S.topic = null; keys = null;
+  S.vo = await api("/api/vocab").catch(() => null);
+  S.view = "home"; S.topic = null; S.up = null; keys = null;
   renderHeader();
   if (!S.topics.length) {
     $sheet.replaceChildren(el("div", { class: "empty" }, el("p", {}, "Hali mavzu yo'q."),
@@ -324,7 +353,7 @@ async function showHome() {
       el("span", {}, el("span", { class: "key s" }), "jarayonda")),
     last ? el("a", { class: "resume", href: "#" + encodeURIComponent(last.slug) },
       el("span", { class: "small" }, `Davom ettirish · ${tabName}`), el("strong", {}, last.title)) : null,
-    el("div", { class: "topics" }, S.topics.map(topicCard)));
+    el("div", { class: "topics" }, vocabCard(S.vo), S.topics.map(topicCard)));
   window.scrollTo(0, 0);
 }
 
@@ -354,7 +383,7 @@ async function openTopic(slug, tab) {
   S.sess = sess && typeof sess === "object" && !Array.isArray(sess) ? sess : {};
   pushed = ""; // birinchi chizishda albatta yuboriladi: server oxirgi ochilgan mavzuni biladi
   S.tab = tab || (TABS.some(([k]) => k === S.sess.tab) ? S.sess.tab : "rule");
-  S.view = "topic"; S.topicsStale = true;
+  S.view = "topic"; S.topicsStale = true; S.up = { to: "", label: "Mavzular" };
   S.ex = S.cards = S.drill = null; // kerak bo'lganda S.sess dan tiklanadi
   renderHeader(); render(); window.scrollTo(0, 0);
 }
@@ -691,6 +720,186 @@ function renderPlan(box) {
   });
   box.append(list, el("p", { class: "small", style: "margin-top:1.5rem" },
     el("button", { class: "chip", onclick: async () => { if (!confirm("7 kunlik reja bugundan qaytadan boshlansinmi?")) return; await api(`/api/topics/${t.slug}/activate`, { restart: true }); await openTopic(t.slug, "plan"); } }, "Rejani qaytadan boshlash")));
+}
+
+// ---------- Lug'at ----------
+// So'zning holati: full — to'liq, say — ayta olaman (ba'zi shakllari yetishmaydi), know — taniyman,
+// none — bilmayman, new — hali saralanmagan. Navbatni server boshqaradi: sahifa faqat «keyingi qadam»ni
+// so'raydi, shuning uchun mashg'ulot yopilib qolsa ham o'sha joydan davom etadi.
+const ST = [["full", "to'liq"], ["say", "ayta olaman"], ["know", "taniyman"], ["none", "bilmayman"]];
+const ST_LABEL = { ...Object.fromEntries(ST), new: "saralanmagan" };
+const segments = (counts, n) => el("div", { class: "track" },
+  ST.map(([k]) => el("i", { class: "t-" + k, style: `width:${n ? (100 * counts[k] / n).toFixed(2) : 0}%` })));
+const saidPct = (c, n) => (n ? Math.round(100 * (c.full + c.say) / n) : 0) + "%"; // o'zi ayta oladigan so'zlar ulushi
+const countsLine = c => ST.filter(([k]) => c[k]).map(([k, label]) => `${label} ${c[k]}`).join(" · ");
+
+function vocabCard(o) { // bosh sahifadagi kartochka
+  if (!o || !o.sets.length) return null;
+  const n = o.sets.reduce((a, x) => a + x.n, 0);
+  return el("a", { class: "topic", href: "#" + VOCAB },
+    el("div", { class: "meta" }, el("span", { class: "badge" }, "Lug'at"),
+      o.due ? el("span", {}, `${o.due} ta savol tayyor`) : null),
+    el("h3", {}, "So'zlarni yodlash"),
+    el("div", { class: "prog" }, segments(o.total, n), el("span", { class: "pct" }, saidPct(o.total, n))),
+    el("div", { class: "foot" }, `${n} so'z · ${countsLine(o.total) || "hali saralanmagan"}`));
+}
+
+async function showVocab(parts) {
+  S.view = "vocab"; S.topic = null; keys = null;
+  if (!parts.length) return vocabHome();
+  if (parts[0] === "organish") return vocabRun("learn", null);
+  return parts[1] === "saralash" ? vocabRun("sift", parts[0]) : vocabSet(parts[0]);
+}
+
+async function vocabHome() {
+  const o = S.vo = await api("/api/vocab");
+  S.up = { to: "", label: "Mavzular" }; renderHeader();
+  const canNew = o.queued > 0 && o.new_today < o.new_limit;
+  const ready = o.due > 0 || canNew;
+  $sheet.replaceChildren();
+  add($sheet, el("h2", { class: "title" }, "Lug'at"),
+    !o.sets.length ? el("p", { class: "muted" }, "Hali so'z to'plami yo'q.") : null,
+    ready ? el("a", { class: "resume", href: `#${VOCAB}/organish` },
+      el("span", { class: "small" }, [o.due ? `${o.due} ta savol tayyor` : null,
+        canNew ? `bugungi yangi so'zlar: ${o.new_today} / ${o.new_limit}` : null].filter(Boolean).join(" · ")),
+      el("strong", {}, "O'rganish")) : null,
+    !ready && o.sets.length ? el("p", { class: "muted", style: "max-width:52ch" },
+      o.next_due ? `Hozircha takrorlanadigan so'z yo'q. Keyingisi: ${when(o.next_due)}.`
+                 : "Boshlash uchun to'plamni tanlab, saralashdan o'ting: qaysi so'zni bilasiz, qaysini yo'q.") : null,
+    el("p", { class: "legend muted small", style: "margin-top:1.1rem" },
+      ST.map(([k, label]) => el("span", {}, el("span", { class: "key t-" + k }), label))),
+    el("div", { class: "topics" }, o.sets.map(x => el("a", { class: "topic", href: `#${VOCAB}/${encodeURIComponent(x.slug)}` },
+      x.to_sift ? el("div", { class: "meta" }, el("span", {}, `Saralanmagan: ${x.to_sift} ta so'z`)) : null,
+      el("h3", {}, x.title),
+      el("div", { class: "prog" }, segments(x.counts, x.n), el("span", { class: "pct" }, saidPct(x.counts, x.n))),
+      el("div", { class: "foot" }, `${x.n} so'z · ${countsLine(x.counts) || "hali saralanmagan"}`)))));
+  window.scrollTo(0, 0);
+}
+const noStress = text => text.replace(/\u0301/g, ""); // urg'u belgisini ovozli o'qishdan oldin olib tashlaydi
+function when(iso) { // «bugun 19:40», «ertaga 08:05», «03.12, 14:00»
+  const d = new Date(iso), two = n => String(n).padStart(2, "0");
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5);
+  const day = days === 0 ? "bugun" : days === 1 ? "ertaga" : `${two(d.getDate())}.${two(d.getMonth() + 1)},`;
+  return `${day} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+// So'z kartochkasi. mode: "full" — so'z, tarjima va izoh yozish maydoni bilan (yangi so'z, ro'yxat);
+// "brief" — faqat misol va shakllar (javobdan keyin: so'zning o'zi yuqorida ko'rinib turadi)
+function wordCard(c, mode) {
+  const withNote = mode === "full";
+  const note = withNote ? el("textarea", { class: "note", placeholder: "O'z izohingiz yoki eslab qolish uchun o'xshatish", "aria-label": "Izoh" }) : null;
+  if (note) note.value = c.note || "";
+  const saved = el("span", { class: "muted small" });
+  return el("div", { class: "wcard" },
+    mode === "brief" ? null : el("div", { class: "row" }, el("span", { class: "ink", lang: "ru" }, c.ru), speakBtn(noStress(c.ru))),
+    mode === "brief" ? null : el("div", {}, c.uz, c.hard ? el("span", { class: "muted small" }, " · qiyin so'z") : null),
+    c.ex ? el("div", { class: "egs" }, ruleExample(`${c.ex.ru} — ${c.ex.uz}`)) : null,
+    c.forms.length ? el("ul", { class: "forms" }, c.forms.map(f => el("li", {},
+      el("span", { class: "lab" }, f.label), el("span", { lang: "ru", class: c.status === "say" && !f.known ? "miss" : "" }, f.text)))) : null,
+    c.tip ? el("div", { class: "note" }, c.tip) : null,
+    !withNote && c.note ? el("div", { class: "note" }, "Izohingiz: " + c.note) : null,
+    note, note ? el("div", { class: "row" }, el("button", { class: "btn", type: "button", onclick: async () => {
+      await api(`/api/vocab/words/${c.id}/note`, { note: note.value }, "PUT"); c.note = note.value; saved.textContent = "Saqlandi";
+    } }, "Izohni saqlash"), saved) : null);
+}
+
+async function vocabSet(slug) {
+  const s = await api("/api/vocab/sets/" + encodeURIComponent(slug));
+  S.up = { to: VOCAB, label: "Lug'at" }; renderHeader();
+  const counts = { full: 0, say: 0, know: 0, none: 0, new: 0 };
+  s.words.forEach(w => counts[w.status]++);
+  $sheet.replaceChildren();
+  add($sheet, el("h2", { class: "title" }, s.title),
+    s.to_sift ? el("a", { class: "btn primary", href: `#${VOCAB}/${encodeURIComponent(slug)}/saralash` }, `Saralash (${s.to_sift} ta so'z)`)
+              : el("p", { class: "muted" }, "Bu to'plam saralab bo'lingan."),
+    el("p", { class: "muted small", style: "max-width:56ch" }, s.to_sift
+      ? "Saralashda har bir so'zning o'zbekchasi chiqadi, ruschasini yozasiz. Bilmasangiz, «Bilmayman»ni bosing: taxmin qilish natijani buzadi."
+      : countsLine(counts)),
+    el("div", { style: "margin-top:1rem;border-top:1px solid var(--line)" }, s.words.map(w => el("details", { class: "word" },
+      el("summary", {}, el("span", { class: "w-ru", lang: "ru" }, w.ru), el("span", { class: "w-uz" }, w.uz),
+        el("span", { class: "st st-" + w.status }, ST_LABEL[w.status])),
+      w.missing.length ? el("p", { class: "small", style: "margin:.1rem 0 0" }, "Yetishmaydi: " + w.missing.join(", ")) : null,
+      wordCard(w, "full")))));
+  window.scrollTo(0, 0);
+}
+
+async function vocabRun(mode, set) {
+  S.up = { to: set ? `${VOCAB}/${set}` : VOCAB, label: set ? "To'plam" : "Lug'at" }; renderHeader();
+  S.v = { mode, set, step: null, res: null, given: "", busy: false, timer: 0 };
+  await vStep();
+  window.scrollTo(0, 0);
+}
+async function vStep() {
+  const v = S.v;
+  clearTimeout(v.timer);
+  v.res = null; v.given = "";
+  v.step = await api("/api/vocab/next", { mode: v.mode, set: v.set });
+  vRender();
+}
+function vRender() {
+  const v = S.v, st = v.step, box = el("section");
+  keys = null;
+  $sheet.replaceChildren(el("h2", { class: "title" }, v.mode === "sift" ? "Saralash" : "O'rganish"), box);
+  if (st.done) return vDone(box, st.overview);
+  if (st.intro) {
+    add(box, el("p", { class: "muted small" }, st.intro.status === "know" ? "Bu so'zni taniysiz. Endi o'zingiz yozishni o'rganasiz." : "Yangi so'z"),
+      wordCard(st.intro, "full"), el("button", { class: "btn primary", onclick: () => vStep().catch(onFail) }, "Tushunarli (Enter)"));
+    keys = ev => { if (ev.key === "Enter" && ev.target.tagName !== "TEXTAREA") vStep().catch(onFail); };
+    return;
+  }
+  const q = st.question, r = v.res;
+  const prompt = promptNode(q.prompt);
+  if (q.facet !== "say") prompt.lang = "ru";
+  add(box, counterRow(st.total ? `${st.pos} / ${st.total} · ${q.label}` : q.label), prompt,
+    q.sub ? el("p", { class: "muted", style: "margin-top:-.75rem" }, q.sub) : null);
+  const submit = async answer => {
+    if (v.busy || v.res) return;
+    v.busy = true; v.given = answer;
+    try {
+      const res = await api("/api/vocab/answer", { word_id: q.word_id, facet: q.facet, answer });
+      if (res.hide) return await vStep(); // saralash: javob ochilmaydi, endi «taniysizmi?» so'raladi
+      v.res = res; vRender(); speak(res.speak);
+      // saralashda bilgan so'z to'xtamasdan o'tadi
+      if (res.correct && res.sift && q.facet !== "know") v.timer = setTimeout(() => vStep().catch(onFail), 900);
+    } catch (err) { if (err.message !== "auth") alert("Xato: " + err.message); }
+    finally { v.busy = false; }
+  };
+  if (!r) {
+    if (q.kind === "choice") {
+      box.append(el("div", { class: "row" }, q.options.map((o, n) => el("button", { class: "btn", onclick: () => submit(o) }, `${o} (${n + 1})`))),
+        el("div", { class: "row", style: "margin-top:.75rem" }, el("button", { class: "btn", onclick: () => submit("") }, "Bilmayman")));
+      keys = ev => { const n = Number(ev.key) - 1; if (q.options[n] != null) submit(q.options[n]); };
+    } else {
+      const inp = el("input", { class: "answer", lang: "ru", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Javob", placeholder: "ruscha javob" });
+      inp.addEventListener("keydown", ev => { if (ev.key === "Enter" && inp.value.trim()) submit(inp.value); });
+      const micBtn = SR ? el("button", { class: "btn", type: "button", onclick: () => listen(text => { inp.value = text; inp.focus(); }) }, "🎤 Aytish") : null;
+      box.append(el("div", { class: "row" }, inp), el("div", { class: "row", style: "margin-top:.75rem" },
+        el("button", { class: "btn primary", onclick: () => inp.value.trim() && submit(inp.value) }, "Tekshirish"), micBtn,
+        el("button", { class: "btn", onclick: () => submit("") }, "Bilmayman")));
+      setTimeout(() => inp.focus(), 0);
+    }
+    return;
+  }
+  if (r.correct) box.append(el("div", { class: "row" }, el("span", { class: "mark-ok", "aria-label": "To'g'ri" }, "✓"), el("span", { class: "ink", lang: "ru" }, r.expected)));
+  else add(box, el("div", {}, v.given ? el("div", { class: "wrong" }, v.given) : null, el("div", { class: "ink", lang: "ru" }, r.expected)));
+  if (r.sift && q.facet === "know") box.append(el("p", { class: "muted" }, r.correct ? "Taniysiz. O'zingiz yozishni keyin o'rganasiz." : "Yangi so'z: navbatga qo'shildi."));
+  if (!r.correct || q.facet === "know" || !r.sift) box.append(wordCard(r.word, "brief"));
+  box.append(el("div", { class: "row", style: "margin-top:1rem" }, el("button", { class: "btn primary", onclick: () => vStep().catch(onFail) }, "Keyingisi (Enter)"), speakBtn(r.speak)));
+  keys = ev => { if (ev.key === "Enter") vStep().catch(onFail); };
+}
+function vDone(box, o) {
+  const v = S.v, x = v.set && o.sets.find(s => s.slug === v.set);
+  if (v.mode === "sift") {
+    add(box, el("p", {}, "Bu to'plam saralab bo'lindi."), x ? el("p", { class: "muted" }, countsLine(x.counts)) : null,
+      el("div", { class: "row" }, el("a", { class: "btn primary", href: `#${VOCAB}/organish` }, "O'rganishni boshlash"),
+        el("a", { class: "btn", href: `#${VOCAB}/${encodeURIComponent(v.set)}` }, "So'zlar ro'yxati")));
+    return;
+  }
+  const limit = o.queued > 0 && o.new_today >= o.new_limit;
+  add(box, el("p", {}, "Hozircha hammasi."),
+    limit ? el("p", { class: "muted", style: "max-width:52ch" }, `Bugungi yangi so'zlar me'yori to'ldi (${o.new_today} / ${o.new_limit}). Navbatda yana ${o.queued} ta so'z bor, ular ertadan boshlanadi.`) : null,
+    o.next_due ? el("p", { class: "muted" }, `Keyingi takror: ${when(o.next_due)}.`) : null,
+    el("div", { class: "row" }, el("a", { class: "btn primary", href: "#" + VOCAB }, "Lug'atga qaytish")));
 }
 
 document.addEventListener("keydown", ev => { if (keys && !ev.metaKey && !ev.ctrlKey && !ev.altKey) keys(ev); });

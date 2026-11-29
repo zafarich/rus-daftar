@@ -1,6 +1,7 @@
 """Mavzularni boshqarish.
 
   python manage.py import topics/01_predlozhny.json [--activate]
+  python manage.py import vocab/01_odamlar.json   # lug'at to'plami ("words" bor fayl)
   python manage.py check  topics/02_xxx.json      # faqat tekshirish, bazaga yozmaydi
   python manage.py list                           # * — yangi foydalanuvchilar uchun standart mavzu
   python manage.py activate <slug>                # standart mavzuni almashtirish
@@ -12,7 +13,7 @@ botda (/topic slug) yoki daftarda o'zi tanlaydi.
 import json
 import sys
 
-from app import db
+from app import db, vocab
 
 
 def load(path):
@@ -27,17 +28,30 @@ def main(argv):
     cmd, args = argv[1], argv[2:]
     try:
         if cmd == "import":
-            r = db.import_topic(load(args[0]), activate="--activate" in args)
-            print(f"✔ {r['slug']}: {r['items']} ta savol yozildi, {r['removed']} ta eskisi o'chirildi")
+            data = load(args[0])
+            if "words" in data:      # lug'at to'plami
+                r = vocab.import_set(data)
+                print(f"✔ lug'at {r['slug']}: {r['words']} ta so'z yozildi, {r['removed']} ta eskisi o'chirildi")
+            else:
+                r = db.import_topic(data, activate="--activate" in args)
+                print(f"✔ {r['slug']}: {r['items']} ta savol yozildi, {r['removed']} ta eskisi o'chirildi")
         elif cmd == "check":
-            items = db._items_from(load(args[0]))
-            kinds = {}
-            for it in items:
-                kinds[it["kind"]] = kinds.get(it["kind"], 0) + 1
-            print("✔ Fayl to'g'ri:", ", ".join(f"{k}={v}" for k, v in kinds.items()))
+            data = load(args[0])
+            if "words" in data:
+                words = vocab.check_set(data)
+                forms = sum(len(vocab.forms_of(w)) for w in words)
+                print(f"✔ Lug'at fayli to'g'ri: {len(words)} ta so'z, {forms} ta qo'shimcha shakl")
+            else:
+                kinds = {}
+                for it in db._items_from(data):
+                    kinds[it["kind"]] = kinds.get(it["kind"], 0) + 1
+                print("✔ Fayl to'g'ri:", ", ".join(f"{k}={v}" for k, v in kinds.items()))
         elif cmd == "list":
             for t in db.list_topics():
                 print(f"{'*' if t['active'] else ' '} {t['slug']:<24} {t['n_items']:>4} savol  {t['title']}")
+            for s in db.q("SELECT s.slug, s.title, COUNT(w.id) n FROM vsets s LEFT JOIN vwords w "
+                          "ON w.set_id=s.id GROUP BY s.id ORDER BY s.sort, s.id"):
+                print(f"  lug'at/{s['slug']:<17} {s['n']:>4} so'z   {s['title']}")
         elif cmd == "activate":
             t = db.set_default_topic(args[0])
             print(f"✔ Yangi foydalanuvchilar uchun standart mavzu: {t['title']}")

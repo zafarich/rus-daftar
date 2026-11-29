@@ -1,0 +1,33 @@
+{
+  "slug": "odamlar",
+  "sort": 1,
+  "title": "Odamlar va oila",
+  "words": [
+    {"ru": "челове'к", "uz": "odam, inson", "ex": "Он хороший [человек]. | U yaxshi odam.", "pl": "лю'ди", "gpl": "люде'й", "note": "Sondan keyin: пять человек. «Ko'p»dan keyin: много людей."},
+    {"ru": "мужчи'на", "uz": "erkak kishi", "g": "m", "ex": "Этот [мужчина] — мой сосед. | Bu erkak mening qo'shnim.", "note": "-а bilan tugaydi, lekin «ota» so'z: этот мужчина."},
+    {"ru": "же'нщина", "uz": "ayol", "ex": "Эта [женщина] — врач. | Bu ayol shifokor."},
+    {"ru": "ребёнок", "uz": "bola", "ex": "[Ребёнок] спит. | Bola uxlayapti.", "pl": "де'ти", "gpl": "дете'й", "gen": "ребёнка"},
+    {"ru": "ма'льчик", "uz": "o'g'il bola", "ex": "[Мальчик] играет во дворе. | O'g'il bola hovlida o'ynayapti."},
+    {"ru": "де'вочка", "uz": "qiz bola", "ex": "[Девочка] читает книгу. | Qiz bola kitob o'qiyapti.", "gpl": "де'вочек"},
+    {"ru": "друг", "uz": "do'st", "ex": "Это мой [друг]. | Bu mening do'stim.", "pl": "друзья'", "gpl": "друзе'й"},
+    {"ru": "подру'га", "uz": "dugona", "ex": "Она моя [подруга]. | U mening dugonam."},
+    {"ru": "семья'", "uz": "oila", "ex": "У меня большая [семья]. | Mening oilam katta.", "gpl": "семе'й"},
+    {"ru": "роди'тели", "uz": "ota-ona", "ex": "Мои [родители] живут в Самарканде. | Ota-onam Samarqandda yashaydi.", "gpl": "роди'телей", "note": "Faqat ko'plikda ishlatiladi."},
+    {"ru": "оте'ц", "uz": "ota", "alt": ["па'па"], "ex": "Мой [отец] работает врачом. | Otam shifokor bo'lib ishlaydi.", "gen": "отца'"},
+    {"ru": "мать", "uz": "ona", "alt": ["ма'ма"], "g": "f", "ex": "Моя [мать] дома. | Onam uyda.", "gen": "ма'тери"},
+    {"ru": "па'па", "uz": "dada", "alt": ["оте'ц"], "g": "m", "ex": "[Папа] на работе. | Dadam ishda."},
+    {"ru": "ма'ма", "uz": "oyi (ona, erkalab)", "alt": ["мать"], "ex": "[Мама] готовит ужин. | Oyim kechki ovqat tayyorlayapti."},
+    {"ru": "сын", "uz": "o'g'il (farzand)", "ex": "У меня один [сын]. | Mening bitta o'g'lim bor.", "pl": "сыновья'", "gpl": "сынове'й"},
+    {"ru": "дочь", "uz": "qiz (farzand)", "alt": ["до'чка"], "g": "f", "ex": "Моя [дочь] учится в школе. | Qizim maktabda o'qiydi.", "gen": "до'чери"},
+    {"ru": "брат", "uz": "aka, uka", "ex": "У меня есть [брат]. | Mening akam bor.", "pl": "бра'тья", "gpl": "бра'тьев"},
+    {"ru": "сестра'", "uz": "opa, singil", "ex": "Моя [сестра] живёт в Ташкенте. | Opam Toshkentda yashaydi.", "pl": "сёстры", "gpl": "сестёр"},
+    {"ru": "муж", "uz": "er (turmush o'rtoq)", "ex": "Её [муж] — учитель. | Uning eri o'qituvchi.", "pl": "мужья'"},
+    {"ru": "жена'", "uz": "xotin (turmush o'rtoq)", "ex": "Его [жена] — врач. | Uning xotini shifokor.", "pl": "жёны"},
+    {"ru": "де'душка", "uz": "bobo", "g": "m", "ex": "Мой [дедушка] живёт в кишлаке. | Bobom qishloqda yashaydi."},
+    {"ru": "ба'бушка", "uz": "buvi", "ex": "[Бабушка] готовит плов. | Buvim palov pishiryapti."},
+    {"ru": "сосе'д", "uz": "qo'shni", "ex": "Наш [сосед] очень добрый. | Qo'shnimiz juda mehribon.", "pl": "сосе'ди", "gpl": "сосе'дей"},
+    {"ru": "гость", "uz": "mehmon", "g": "m", "ex": "У нас сегодня [гость]. | Bugun bizda mehmon bor.", "gpl": "госте'й"},
+    {"ru": "и'мя", "uz": "ism", "g": "n", "ex": "Как ваше [имя]? | Ismingiz nima?", "gen": "и'мени"},
+    {"ru": "фами'лия", "uz": "familiya", "ex": "Напишите вашу [фамилию]. | Familiyangizni yozing."}
+  ]
+}

@@ -11,7 +11,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, Message, WebAppInfo)
 
-from . import auth, checker, config, db
+from . import auth, checker, config, db, vocab
 
 log = logging.getLogger(__name__)
 
@@ -135,6 +135,34 @@ def fb_text(res, it, answer):
     return t
 
 
+def vq_text(q, num, total):
+    lines = [f"<i>Savol {num}/{total} · lug'at</i>", f"📖 {esc(q['label'])}:", f"<b>{esc(q['prompt'])}</b>"]
+    if q.get("sub"):
+        lines.append(f"({esc(q['sub'])})")
+    if q["kind"] != "choice":
+        lines.append("<i>/hint yordam · /skip o'tkazish</i>")
+    return "\n".join(lines)
+
+
+def vq_kb(q):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=o, callback_data=f"vc:{q['word_id']}:{q['facet']}:{i}")]
+        for i, o in enumerate(q["options"])])
+
+
+def vfb_text(res, answer):
+    w, base = res["word"], res["facet"] in ("say", "know")
+    if res["correct"]:
+        t = "✅ <b>To'g'ri!</b>" + ("" if base else f"\n{esc(res['expected'])}")
+    else:
+        t = f"❌ Javobingiz: <s>{esc(answer) or '—'}</s>\nTo'g'ri: <b>{esc(res['expected'])}</b>"
+    if res["correct"] or res["facet"] != "know":   # xato «tanlash»da so'z va tarjima yuqorida ko'rsatilgan
+        t += f"\n📖 {esc(w['ru'])} — {esc(w['uz'])}"
+    if w.get("ex") and res["facet"] != "use":
+        t += f"\n<i>{esc(w['ex']['ru'])} — {esc(w['ex']['uz'])}</i>"
+    return t
+
+
 async def start_quiz(bot: Bot, uid: int, n: int | None = None):
     n = max(1, min(int(n or config.QUIZ_SIZE), 30))
     st = {"left": n, "total": n, "ok": 0, "item": None, "asked": [], "started": db.iso(db.now())}
@@ -149,21 +177,43 @@ async def ask_next(bot: Bot, uid: int, st):
         await send(bot, uid, f"🏁 Tugadi: <b>{st['ok']}/{st['total']}</b>.\n"
                              f"Keyingi savollar: {nxt or '—'}. Hozir yana: /quiz")
         return
+    num = st["total"] - st["left"] + 1
+    # Har besh savolning ikkitasi lug'atdan: faqat takrorlash vaqti kelgan so'zlar (yangi so'z daftarda boshlanadi)
+    step = vocab.learn_next(uid, activate=False) if num % 5 in (2, 4) else None
+    if step:
+        q = step["question"]
+        st["item"], st["vq"] = None, {"w": q["word_id"], "f": q["facet"], "opts": q["options"]}
+        db.kv_set(quiz_key(uid), st)
+        await send(bot, uid, vq_text(q, num, st["total"]), reply_markup=vq_kb(q) if q["kind"] == "choice" else None)
+        return
     it = db.next_item(uid, exclude=st["asked"], prefer_other=len(st["asked"]) % 5 == 4)
     if not it:
         db.kv_del(quiz_key(uid))
         await send(bot, uid, "Hozircha savol yo'q. Mavzular: /topics")
         return
-    st["item"] = it["id"]
+    st["item"], st["vq"] = it["id"], None
     st["asked"].append(it["id"])
     db.kv_set(quiz_key(uid), st)
-    num = st["total"] - st["left"] + 1
     await send(bot, uid, q_text(it, num, st["total"]),
                reply_markup=choice_kb(it) if it["kind"] == "choice" else None)
 
 
 async def handle_answer(bot: Bot, uid: int, answer: str):
     st = db.kv_get(quiz_key(uid))
+    if st and st.get("vq"):          # lug'at savoli
+        vq = st["vq"]
+        try:
+            res = vocab.answer(uid, vq["w"], vq["f"], answer)
+        except db.TopicError:        # so'z o'chirilgan: savol o'tkazib yuboriladi
+            res = None
+        st["ok"] += int(bool(res and res["correct"]))
+        st["left"] -= 1
+        st["vq"] = None
+        db.kv_set(quiz_key(uid), st)
+        if res:
+            await send(bot, uid, vfb_text(res, answer))
+        await ask_next(bot, uid, st)
+        return True
     if not st or not st.get("item"):
         return False
     it = db.get_item(st["item"])
@@ -241,6 +291,11 @@ async def cmd_on(m: Message, uid: int):
 @router.message(Command("hint"))
 async def cmd_hint(m: Message, uid: int):
     st = db.kv_get(quiz_key(uid))
+    if st and st.get("vq"):
+        w = vocab.get_word(st["vq"]["w"])
+        a = vocab.plain(vocab.question(w, st["vq"]["f"])["answers"][0]) if w else ""
+        await m.answer(f"💡 Javob {len(a)} belgidan iborat, «{esc(a[:1])}…» bilan boshlanadi." if a else "Hozir savol yo'q.")
+        return
     it = db.get_item(st["item"]) if st and st.get("item") else None
     if not it:
         await m.answer("Hozir savol yo'q.")
@@ -335,6 +390,19 @@ async def cb_choice(cb: CallbackQuery, bot: Bot, uid: int):
     await cb.answer()
     await cb.message.edit_reply_markup(reply_markup=None)
     await handle_answer(bot, uid, it["options"][int(idx)])
+
+
+@router.callback_query(F.data.startswith("vc:"))
+async def cb_vocab(cb: CallbackQuery, bot: Bot, uid: int):
+    _, word_id, facet, idx = cb.data.split(":")
+    st = db.kv_get(quiz_key(uid))
+    vq = st and st.get("vq")
+    if not vq or vq["w"] != int(word_id) or vq["f"] != facet or int(idx) >= len(vq.get("opts") or []):
+        await cb.answer("Bu savol yopilgan")
+        return
+    await cb.answer()
+    await cb.message.edit_reply_markup(reply_markup=None)
+    await handle_answer(bot, uid, vq["opts"][int(idx)])
 
 
 @router.callback_query(F.data.startswith("pl:"))

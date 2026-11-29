@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from . import auth, checker, config, db
+from . import auth, checker, config, db, vocab
 
 STATIC = pathlib.Path(__file__).parent / "static"
 COOKIE = "daftar_uid"
@@ -146,6 +146,63 @@ def review(body: ReviewIn, req: Request):
     if not db.get_item(body.item_id):
         raise HTTPException(404, "Savol topilmadi")
     return {"box": db.review(req.state.uid, body.item_id, body.correct, "web-self")}
+
+
+# ---------- lug'at ----------
+class VocabNextIn(BaseModel):
+    mode: str = "learn"          # learn — takrorlash va yangi so'zlar; sift — to'plamni saralash
+    set: str | None = None
+
+
+class VocabAnswerIn(BaseModel):
+    word_id: int
+    facet: str
+    answer: str = ""
+
+
+class NoteIn(BaseModel):
+    note: str = ""
+
+
+def _vset(slug: str):
+    s = vocab.set_by_slug(slug)
+    if not s:
+        raise HTTPException(404, "To'plam topilmadi")
+    return s
+
+
+@app.get("/api/vocab")
+def vocab_home(req: Request):
+    return vocab.overview(req.state.uid)
+
+
+@app.get("/api/vocab/sets/{slug}")
+def vocab_set(slug: str, req: Request):
+    return vocab.set_detail(req.state.uid, _vset(slug))
+
+
+@app.post("/api/vocab/next")
+def vocab_next(body: VocabNextIn, req: Request):
+    """Navbatdagi qadam: {question}, {intro} (yangi so'z kartochkasi) yoki {done}."""
+    uid = req.state.uid
+    step = vocab.sift_next(uid, _vset(body.set or "")) if body.mode == "sift" else vocab.learn_next(uid)
+    return step or {"done": True, "overview": vocab.overview(uid)}
+
+
+@app.post("/api/vocab/answer")
+def vocab_answer(body: VocabAnswerIn, req: Request):
+    try:
+        return vocab.answer(req.state.uid, body.word_id, body.facet, body.answer)
+    except db.TopicError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.put("/api/vocab/words/{word_id}/note")
+def vocab_note(word_id: int, body: NoteIn, req: Request):
+    if not vocab.get_word(word_id):
+        raise HTTPException(404, "So'z topilmadi")
+    vocab.set_note(req.state.uid, word_id, body.note)
+    return {"ok": True}
 
 
 class ActIn(BaseModel):

@@ -1,0 +1,33 @@
+{
+  "slug": "uy",
+  "sort": 3,
+  "title": "Uy va buyumlar",
+  "words": [
+    {"ru": "дом", "uz": "uy (bino)", "ex": "Это наш [дом]. | Bu bizning uyimiz.", "pl": "дома'"},
+    {"ru": "кварти'ра", "uz": "kvartira, xonadon", "ex": "У нас новая [квартира]. | Bizning kvartiramiz yangi."},
+    {"ru": "ко'мната", "uz": "xona", "ex": "Это моя [комната]. | Bu mening xonam."},
+    {"ru": "ку'хня", "uz": "oshxona", "ex": "Мама на [кухне]. | Oyim oshxonada."},
+    {"ru": "эта'ж", "uz": "qavat", "ex": "Мы живём на втором [этаже]. | Biz ikkinchi qavatda yashaymiz.", "gpl": "этаже'й"},
+    {"ru": "дверь", "uz": "eshik", "g": "f", "ex": "Закрой [дверь], пожалуйста. | Eshikni yop, iltimos."},
+    {"ru": "окно'", "uz": "deraza", "ex": "Открой [окно]. | Derazani och.", "pl": "о'кна", "gpl": "о'кон"},
+    {"ru": "стол", "uz": "stol", "ex": "Книга на [столе]. | Kitob stol ustida."},
+    {"ru": "стул", "uz": "stul", "ex": "Садись на [стул]. | Stulga o'tir.", "pl": "сту'лья", "gpl": "сту'льев"},
+    {"ru": "крова'ть", "uz": "karavot", "g": "f", "ex": "Ребёнок спит на [кровати]. | Bola karavotda uxlayapti."},
+    {"ru": "пол", "uz": "pol", "ex": "Сумка на [полу]. | Sumka polda.", "note": "«Qayerda?»: на полу."},
+    {"ru": "стена'", "uz": "devor", "ex": "Часы висят на [стене]. | Soat devorda osilib turibdi.", "pl": "сте'ны"},
+    {"ru": "свет", "uz": "yorug'lik, chiroq", "ex": "Включи [свет]. | Chiroqni yoq."},
+    {"ru": "ключ", "uz": "kalit", "ex": "Где мой [ключ]? | Kalitim qayerda?", "gpl": "ключе'й"},
+    {"ru": "вещь", "uz": "narsa, buyum", "g": "f", "ex": "Это моя [вещь]. | Bu mening narsam.", "gpl": "веще'й"},
+    {"ru": "су'мка", "uz": "sumka", "ex": "Телефон в [сумке]. | Telefon sumkada.", "gpl": "су'мок"},
+    {"ru": "телефо'н", "uz": "telefon", "ex": "Дай мне свой [телефон]. | Telefoningni ber."},
+    {"ru": "часы'", "uz": "soat (asbob)", "ex": "Мои [часы] на столе. | Soatim stol ustida.", "gpl": "часо'в", "note": "Doim ko'plikda: мои часы."},
+    {"ru": "де'ньги", "uz": "pul", "ex": "У меня нет [денег]. | Menda pul yo'q.", "gpl": "де'нег", "note": "Doim ko'plikda: мои деньги."},
+    {"ru": "кни'га", "uz": "kitob", "ex": "Я читаю [книгу]. | Men kitob o'qiyapman."},
+    {"ru": "тетра'дь", "uz": "daftar", "g": "f", "ex": "Открой [тетрадь]. | Daftarni och."},
+    {"ru": "ру'чка", "uz": "ruchka", "ex": "Дай мне [ручку]. | Menga ruchka ber.", "gpl": "ру'чек"},
+    {"ru": "слова'рь", "uz": "lug'at", "g": "m", "ex": "У меня есть [словарь]. | Menda lug'at bor."},
+    {"ru": "оде'жда", "uz": "kiyim", "ex": "Это тёплая [одежда]. | Bu issiq kiyim."},
+    {"ru": "о'бувь", "uz": "oyoq kiyim", "g": "f", "ex": "Где моя [обувь]? | Oyoq kiyimim qayerda?"},
+    {"ru": "зе'ркало", "uz": "ko'zgu, oyna", "ex": "Посмотри в [зеркало]. | Ko'zguga qara."}
+  ]
+}

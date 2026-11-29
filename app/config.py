@@ -27,6 +27,9 @@ QUIZ_TIMES = _list("QUIZ_TIMES", "09:00,13:00,19:00")
 QUIZ_SIZE = int(os.getenv("QUIZ_SIZE", "5"))
 # 7 kunlik reja: ertalab vazifalar, kechqurun "bajarildimi?"
 PLAN_MORNING = os.getenv("PLAN_MORNING", "08:30")
+# Lug'at: kuniga nechta yangi so'z va nechta yangi shakl (tuslanish, juft, ko'plik…) boshlanadi
+VOCAB_NEW = int(os.getenv("VOCAB_NEW_PER_DAY", "10"))
+VOCAB_FORMS = int(os.getenv("VOCAB_FORMS_PER_DAY", "15"))
 
 # Ixtiyoriy: to'liq gaplarni AI bilan tekshirish
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")

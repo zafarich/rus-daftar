@@ -61,6 +61,23 @@ CREATE TABLE IF NOT EXISTS answers_log(
   id INTEGER PRIMARY KEY, user_id INTEGER, item_id INTEGER, source TEXT, answer TEXT,
   correct INTEGER, at TEXT);
 CREATE INDEX IF NOT EXISTS answers_user_at ON answers_log(user_id, at);
+-- Lug'at (app/vocab.py): to'plamlar, so'zlar, har bir qirra bo'yicha natija, foydalanuvchi izohlari
+CREATE TABLE IF NOT EXISTS vsets(
+  id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS vwords(
+  id INTEGER PRIMARY KEY, set_id INTEGER NOT NULL REFERENCES vsets(id) ON DELETE CASCADE,
+  key TEXT NOT NULL, ru TEXT NOT NULL, uz TEXT NOT NULL, data_json TEXT DEFAULT '{}',
+  pos INTEGER DEFAULT 0, UNIQUE(set_id, key));
+CREATE TABLE IF NOT EXISTS vprog(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  word_id INTEGER NOT NULL REFERENCES vwords(id) ON DELETE CASCADE, facet TEXT NOT NULL,
+  box INTEGER NOT NULL, due_at TEXT, started_on TEXT, correct INTEGER DEFAULT 0,
+  wrong INTEGER DEFAULT 0, last_at TEXT, PRIMARY KEY(user_id, word_id, facet));
+CREATE INDEX IF NOT EXISTS vprog_due ON vprog(user_id, due_at);
+CREATE TABLE IF NOT EXISTS vnotes(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  word_id INTEGER NOT NULL REFERENCES vwords(id) ON DELETE CASCADE, note TEXT NOT NULL,
+  PRIMARY KEY(user_id, word_id));
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT)
 """
 
